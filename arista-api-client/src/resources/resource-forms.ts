@@ -99,7 +99,15 @@ export type FieldState<V = FieldValue> =
 /** A whole form's state: one entry per field key. */
 export type FormState<F extends string> = Readonly<Record<F, FieldState>>
 
-/** The initial state of a form: every field `unchanged`. */
+/**
+ * The initial state of a form: every field `unchanged`.
+ *
+ * @example
+ * ```ts
+ * initialFormState(['name', 'state'])
+ * // → { name: { status: 'unchanged' }, state: { status: 'unchanged' } }
+ * ```
+ */
 export function initialFormState<F extends string>(fields: readonly F[]): FormState<F> {
   const state = {} as Record<F, FieldState>
   for (const field of fields) state[field] = { status: 'unchanged' }
@@ -153,6 +161,14 @@ export interface ResourceFormDescriptor<F extends string> {
 /**
  * Compose the command for one field in one state, or `undefined` when the state is `unchanged`.
  * A `set` state with no value throws — the caller must not stage a half-filled field.
+ *
+ * @example
+ * ```ts
+ * composeField(vlanForm.fields[0], '20', { status: 'set', value: 'LAB20' })
+ * // → 'name LAB20'
+ * composeField(vlanForm.fields[0], '20', { status: 'unchanged' })
+ * // → undefined
+ * ```
  */
 function composeField(
   descriptor: FieldDescriptor<string>,
@@ -192,6 +208,22 @@ function composeField(
  * @returns the commands to stage, in descriptor order
  * @throws when `validateId` refuses the id, a field's `validate` refuses its value, or a `set` field
  *   has no value
+ *
+ * @example
+ * ```ts
+ * buildCommands(vlanForm, '20', {
+ *   name: { status: 'set', value: 'LAB20' },
+ *   state: { status: 'set', value: 'active' },
+ * })
+ * // → ['vlan 20', 'name LAB20', 'state active'] — one parent line, both fields under it
+ *
+ * buildCommands(interfaceForm, 'Ethernet1', {
+ *   description: { status: 'unchanged' },
+ *   mtu: { status: 'unchanged' },
+ *   shutdown: { status: 'unset' }, // the inverted pair: `unset` sends `shutdown`
+ * })
+ * // → ['interface Ethernet1', 'shutdown']
+ * ```
  */
 export function buildCommands<F extends string>(
   descriptor: ResourceFormDescriptor<F>,
@@ -227,6 +259,15 @@ export function buildCommands<F extends string>(
  * Validate a whole form state without composing anything: the id, then every `set` field's value.
  * The UI calls this to surface field errors before it offers the stage action; {@link buildCommands}
  * runs the same guards on the way to the commands.
+ *
+ * @example
+ * ```ts
+ * validateForm(vlanForm, '20', {
+ *   name: { status: 'set', value: 'LAB20' },
+ *   state: { status: 'set', value: 'enabled' }, // not in the verb's vocabulary
+ * })
+ * // throws the client's own refusal (assertVlanState) — the UI surfaces it as-is
+ * ```
  */
 export function validateForm<F extends string>(
   descriptor: ResourceFormDescriptor<F>,
@@ -525,7 +566,15 @@ export const resourceForms: Readonly<Record<ResourceFormKind, ResourceFormDescri
   vrf: vrfForm,
 }
 
-/** Get the descriptor for one kind. */
+/**
+ * Get the descriptor for one kind.
+ *
+ * @example
+ * ```ts
+ * const descriptor = getFormDescriptor('vlan')
+ * descriptor.fields.map((field) => field.field) // → ['name', 'state']
+ * ```
+ */
 export function getFormDescriptor(kind: ResourceFormKind): ResourceFormDescriptor<string> {
   return resourceForms[kind]
 }

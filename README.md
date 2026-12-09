@@ -16,6 +16,10 @@ readiness, safety gates, CI, and cleanup. The harness is not implemented yet; no
 `npm test` stays offline. Container results do not replace validation on the
 DCS-7050TX-64 running **4.28.13.1M**, especially for hardware-dependent features.
 
+The resource-based forms layer (edit several properties of one resource in a single
+transaction) is documented in [docs/RESOURCE-FORMS.md](./docs/RESOURCE-FORMS.md): the
+field-state model, the descriptor contract, the staging bridge, and worked examples.
+
 ## AI agent setup
 
 The repo ships repo-local Copilot customizations under [.github/](./.github):
