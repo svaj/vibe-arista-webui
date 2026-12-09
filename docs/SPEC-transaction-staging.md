@@ -159,6 +159,16 @@ Implementation may refine these names, but the semantics below are fixed.
 
 A product-approved API shape is not a browser transport API and must not be added to `arista-api-client`. The shared coordinator is a Web UI concern.
 
+## Resource-Form Staging Bridge (#202)
+
+Resource-based forms (`arista-api-client` `resource-forms.ts`, issues #194–#201) compose EOS command text from a resource's field state. The Web UI bridges that layer into the coordinator without changing either side:
+
+- `arista-webui/src/features/forms/stage-form.ts` exposes `stageFormInput(kind, id, state, options)`, which calls the client's `buildCommands`/`validateForm`, refuses an empty batch (nothing to stage), narrows the composed `CommandSpec` list through `stageLines()`, and returns a `StageTransactionInput`. The caller appends it with the coordinator's `append()`; the bridge never commits, aborts, or clears.
+- Review copy and diff follow the existing entry semantics: `display` is review copy only, and secret-bearing forms (`kind === 'user'`) apply `redactSecrets` to the display lines and supply `redactDiff` so secret text never enters the review UI.
+- Validation errors from `validateForm` and guard refusals from the form layer surface as thrown errors before anything reaches the coordinator; the coordinator is never handed an invalid batch.
+- `useTransactionUnloadGuard()` attaches a `beforeunload` warning only while the transaction has staged entries. In-app hash navigation is deliberately not guarded — the coordinator survives route changes by contract — so only leaving the page warns.
+- The generic React form rendering layer (issue #203) consumes the same `stageFormInput` bridge; feature screens keep their existing screen-specific validation before staging.
+
 ## Commands
 
 ```bash

@@ -229,7 +229,7 @@ describe('resourceForms', () => {
       const state: FormState<'description' | 'mtu' | 'shutdown'> = {
         description: { status: 'unchanged' },
         mtu: { status: 'unchanged' },
-        shutdown: { status: 'set', value: true },
+        shutdown: { status: 'set', value: 'up' },
       }
       const commands = buildCommands(interfaceForm, 'Ethernet1', state)
       expect(commands).toEqual([
