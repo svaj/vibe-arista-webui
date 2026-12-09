@@ -366,6 +366,24 @@ export { Entity, EntityCollection, ResourceBase } from './resources/base'
 export { commandBuilder, submodeCommands } from './resources/command-builder'
 export { parseConfigBlock, valueAfterKeyword, valuesAfterKeyword } from './resources/config-block'
 export { assertInterfaceName, assertVlanId, INTERFACE_KINDS, isInterfaceName, isVlanId, parseInterfaceName } from './resources/validators'
+// The resource-property form layer (#194-#201): one declarative descriptor per resource kind and the
+// pure `buildCommands` that turns a whole form state into the `CommandSpec[]` a config session stages
+// in one transaction. The form guards the descriptors wire in (`assertVlanName` and friends) stay
+// module-internal — the descriptors are the public surface, and a UI validates through `validateForm`.
+export {
+  buildCommands,
+  getFormDescriptor,
+  initialFormState,
+  interfaceForm,
+  ipInterfaceForm,
+  portChannelForm,
+  resourceForms,
+  switchportForm,
+  userForm,
+  validateForm,
+  vlanForm,
+  vrfForm,
+} from './resources/resource-forms'
 export { createResourceRegistry, RESOURCE_FACTORIES, ResourceRegistry } from './resources/registry'
 export { InterfacesResource, INTERFACE_STATUS_COMMAND } from './resources/interfaces'
 export { SwitchportsResource, SWITCHPORT_MODES, isSwitchportMode } from './resources/switchports'
@@ -420,6 +438,15 @@ export type {
   ResourceTable,
 } from './resources/types'
 export type { ConfigFieldExtractor, ConfigFieldMap, ParsedFields } from './resources/config-block'
+export type {
+  FieldDescriptor,
+  FieldState,
+  FieldStatus,
+  FieldValue,
+  FormState,
+  ResourceFormDescriptor,
+  ResourceFormKind,
+} from './resources/resource-forms'
 export type { ResourceFactories, ResourceFactory, ResourceKinds, ResourceName } from './resources/registry'
 export type {
   Interface,
