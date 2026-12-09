@@ -42,6 +42,7 @@ import type { FieldDescriptor, FieldState, FormState, ResourceFormKind } from '@
 
 /** One field's seed: what the container read from the device. Absent or `undefined` = untouched. */
 export type ResourceFormSeed = Readonly<Record<string, string | number | undefined>>
+export type ResourceFormState = FormState<string>
 
 export interface ResourceFormProps {
   /** The descriptor to render, e.g. `'vlan'`. The registry (`getFormDescriptor`) owns the fields. */
@@ -50,6 +51,12 @@ export interface ResourceFormProps {
   readonly id: string
   /** Optional per-field seeds from the container's device read; a seeded field starts `set`. */
   readonly seed?: ResourceFormSeed
+  /** Whether seeds represent edits to stage (`set`) or read-only current values (`current`). */
+  readonly seedMode?: 'set' | 'current'
+  /** Optional operator-facing labels, keyed by the descriptor's field name. */
+  readonly fieldLabels?: Readonly<Record<string, string>>
+  /** Descriptor fields whose controls and state buttons are temporarily unavailable. */
+  readonly disabledFields?: readonly string[]
   /** Called with the whole form state on submit. The container stages through the #202 bridge. */
   readonly onSubmit: (state: FormState<string>) => void
   /** Gate the submit button (busy, transaction in flight, probe verdict, …). */
@@ -61,9 +68,9 @@ export interface ResourceFormProps {
 }
 
 /** The seed's starting state: a seeded field is `set`, everything else `unchanged`. */
-function seedState(descriptor: readonly FieldDescriptor<string>[], seed: ResourceFormSeed | undefined): FormState<string> {
+function seedState(descriptor: readonly FieldDescriptor<string>[], seed: ResourceFormSeed | undefined, seedMode: 'set' | 'current'): FormState<string> {
   const fields = descriptor.map((field) => field.field)
-  if (seed === undefined) return initialFormState(fields)
+  if (seed === undefined || seedMode === 'current') return initialFormState(fields)
   const state = {} as Record<string, FieldState>
   for (const field of fields) {
     const value = seed[field]
@@ -93,10 +100,22 @@ function idRefusal(descriptor: { readonly validateId: (id: string) => void }, id
   return undefined
 }
 
-export function ResourceForm({ kind, id, seed, onSubmit, disabled = false, submitLabel = 'Add to transaction', label }: ResourceFormProps) {
+export function ResourceForm({
+  kind,
+  id,
+  seed,
+  seedMode = 'set',
+  fieldLabels = {},
+  disabledFields = [],
+  onSubmit,
+  disabled = false,
+  submitLabel = 'Add to transaction',
+  label,
+}: ResourceFormProps) {
   const descriptor = getFormDescriptor(kind)
   const formId = useId()
-  const [state, setState] = useState<FormState<string>>(() => seedState(descriptor.fields, seed))
+  const [state, setState] = useState<FormState<string>>(() => seedState(descriptor.fields, seed, seedMode))
+  const [editedFields, setEditedFields] = useState<ReadonlySet<string>>(() => new Set())
 
   const idProblem = idRefusal(descriptor, id)
   const refusals = useMemo(() => {
@@ -108,6 +127,20 @@ export function ResourceForm({ kind, id, seed, onSubmit, disabled = false, submi
 
   function setField(field: string, next: FieldState): void {
     setState((current) => ({ ...current, [field]: next }))
+  }
+
+  function editField(field: string, next: FieldState): void {
+    setEditedFields((current) => new Set(current).add(field))
+    setField(field, next)
+  }
+
+  function resetField(field: string): void {
+    setEditedFields((current) => {
+      const next = new Set(current)
+      next.delete(field)
+      return next
+    })
+    setField(field, { status: 'unchanged' })
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -127,27 +160,30 @@ export function ResourceForm({ kind, id, seed, onSubmit, disabled = false, submi
       const problem = refusals.get(field.field)
       const inputId = `${formId}-${field.field}`
       const noteId = `${formId}-${field.field}-note`
+      const fieldDisabled = disabledFields.includes(field.field)
+      const currentValue = seedMode === 'current' && !editedFields.has(field.field) ? seed?.[field.field] : undefined
       return <div className="resource-form-field" key={field.field}>
-        <label htmlFor={inputId}>{field.field}</label>
+        <label htmlFor={inputId}>{fieldLabels[field.field] ?? field.field}</label>
         <FieldInput
           field={field}
           inputId={inputId}
           state={fieldState}
+          currentValue={currentValue}
           invalid={problem !== undefined}
-          disabled={disabled || idProblem !== undefined}
+          disabled={disabled || fieldDisabled || idProblem !== undefined}
           describedBy={noteId}
           // An empty text is `unchanged`, never an empty `set` (DR-037): the client refuses a
           // value-less `name`, and "the operator cleared the field" means "they did not edit it".
-          onSet={(value) => setField(field.field, value === '' ? { status: 'unchanged' } : { status: 'set', value })}
+          onSet={(value) => editField(field.field, value === '' ? { status: 'unchanged' } : { status: 'set', value })}
         />
         <p className="field-note" id={noteId}>
-          <StateWord state={fieldState} />
+          <StateWord state={fieldState} currentValue={currentValue} />
           {problem !== undefined && <span className="resource-form-refusal">{problem}</span>}
         </p>
         <div className="resource-form-actions">
-          {fieldState.status !== 'unset' && <button className="quiet-button" type="button" disabled={disabled || idProblem !== undefined} onClick={() => setField(field.field, { status: 'unset' })}>no form</button>}
-          {fieldState.status !== 'default' && <button className="quiet-button" type="button" disabled={disabled || idProblem !== undefined} onClick={() => setField(field.field, { status: 'default' })}>default form</button>}
-          {fieldState.status !== 'unchanged' && <button className="quiet-button" type="button" disabled={disabled} onClick={() => setField(field.field, { status: 'unchanged' })}>leave unchanged</button>}
+          {fieldState.status !== 'unset' && <button className="quiet-button" type="button" disabled={disabled || fieldDisabled || idProblem !== undefined} onClick={() => editField(field.field, { status: 'unset' })}>no form</button>}
+          {fieldState.status !== 'default' && <button className="quiet-button" type="button" disabled={disabled || fieldDisabled || idProblem !== undefined} onClick={() => editField(field.field, { status: 'default' })}>default form</button>}
+          {fieldState.status !== 'unchanged' && <button className="quiet-button" type="button" disabled={disabled || fieldDisabled} onClick={() => resetField(field.field)}>leave unchanged</button>}
         </div>
       </div>
     })}
@@ -159,6 +195,7 @@ interface FieldInputProps {
   readonly field: FieldDescriptor<string>
   readonly inputId: string
   readonly state: FieldState
+  readonly currentValue?: string | number
   readonly invalid: boolean
   readonly disabled: boolean
   /** The state/refusal note's id, so `aria-describedby` can reach it. */
@@ -168,13 +205,14 @@ interface FieldInputProps {
 
 /** One field's input, chosen by the descriptor's `valueType` hint. An `unset`/`default` state
  *  disables the input — the operator asked for the `no`/`default` form, not a value. */
-function FieldInput({ field, inputId, state, invalid, disabled, describedBy, onSet }: FieldInputProps) {
+function FieldInput({ field, inputId, state, currentValue, invalid, disabled, describedBy, onSet }: FieldInputProps) {
   const locked = disabled || state.status === 'unset' || state.status === 'default'
   const described = invalid ? describedBy : undefined
+  const displayedValue = state.status === 'set' ? String(state.value) : state.status === 'unchanged' ? currentValue === undefined ? '' : String(currentValue) : ''
   if (field.valueType === 'enum') {
     return <select
       id={inputId}
-      value={state.status === 'set' ? String(state.value) : ''}
+      value={displayedValue}
       disabled={locked}
       aria-invalid={invalid || undefined}
       aria-describedby={described}
@@ -190,7 +228,7 @@ function FieldInput({ field, inputId, state, invalid, disabled, describedBy, onS
     return <input
       id={inputId}
       type="checkbox"
-      checked={state.status === 'set'}
+      checked={state.status === 'set' || (state.status === 'unchanged' && currentValue === 'true')}
       disabled={locked}
       aria-invalid={invalid || undefined}
       aria-describedby={described}
@@ -211,7 +249,7 @@ function FieldInput({ field, inputId, state, invalid, disabled, describedBy, onS
     id={inputId}
     type="text"
     inputMode={inputMode}
-    value={state.status === 'set' ? String(state.value) : ''}
+    value={displayedValue}
     disabled={locked}
     aria-invalid={invalid || undefined}
     aria-describedby={described}
@@ -220,9 +258,9 @@ function FieldInput({ field, inputId, state, invalid, disabled, describedBy, onS
 }
 
 /** The state word beside the input: what this field will stage, in the operator's language. */
-function StateWord({ state }: { readonly state: FieldState }) {
+function StateWord({ state, currentValue }: { readonly state: FieldState, readonly currentValue?: string | number }) {
   switch (state.status) {
-    case 'unchanged': return <span className="resource-form-state">unchanged — nothing will be staged for this field</span>
+    case 'unchanged': return <span className="resource-form-state">{currentValue === undefined ? 'unchanged — nothing will be staged for this field' : <>current value is <code>{String(currentValue)}</code> — nothing will be staged for this field</>}</span>
     case 'set': return <span className="resource-form-state">set — <code>{String(state.value)}</code> will be staged</span>
     case 'unset': return <span className="resource-form-state">the <code>no</code> form will be staged</span>
     case 'default': return <span className="resource-form-state">the <code>default</code> form will be staged</span>

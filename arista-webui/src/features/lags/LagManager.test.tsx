@@ -309,6 +309,20 @@ describe('LagManager — reads', () => {
 })
 
 describe('LagManager — exact shared-transaction batches', () => {
+  it('edits current Port-Channel properties without staging unchanged fields', async () => {
+    const { node, session } = makeFakes()
+    await ready(node)
+    await chooseLag('Port-Channel5')
+
+    const minimumLinks = screen.getByLabelText('Minimum link threshold')
+    expect(minimumLinks).toHaveValue('2')
+    await userEvent.clear(minimumLinks)
+    await userEvent.type(minimumLinks, '4')
+    await userEvent.click(screen.getByRole('button', { name: 'Add property changes to transaction' }))
+
+    await vi.waitFor(() => expect(session.run).toHaveBeenCalledWith(['interface Port-Channel5', 'port-channel min-links 4']))
+  })
+
   it('diffs membership into removals-then-adds and never commits or aborts here', async () => {
     const { node, session } = makeFakes()
     await ready(node)

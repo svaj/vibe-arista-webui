@@ -32,6 +32,8 @@ import { ConnectionHeader } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ResourceForm } from '../../components/ui/ResourceForm'
+import type { ResourceFormState } from '../../components/ui/ResourceForm'
 import { StatePill } from '../../components/ui/StatePill'
 import type { DeviceIdentity } from '../../shared/identity'
 
@@ -164,6 +166,7 @@ export interface LagManagerViewProps {
   readonly onMemberToggle: (name: string, checked: boolean) => void
   readonly selected: string
   readonly onSelect: (name: string) => void
+  readonly onPropertySubmit: (state: ResourceFormState) => void
   readonly onPreview: (event: FormEvent<HTMLFormElement>) => void
   readonly onAbortPending: (session: LagSessionRow) => void
   readonly onVerify: () => void
@@ -277,6 +280,7 @@ export function LagManagerView({
   onMemberToggle,
   selected,
   onSelect,
+  onPropertySubmit,
   onPreview,
   onAbortPending,
   onVerify,
@@ -290,7 +294,8 @@ export function LagManagerView({
 }: LagManagerViewProps): ReactElement {
   const selectedRow = rows.find((row) => row.name === selected)
   const canPick = rows.length > 0
-  const stagingOpen = fields.action !== 'create-lag'
+  const fallbackLocked = capabilities.find((entry) => entry.feature === 'portChannelLacpFallback')?.display !== 'available'
+  const timeoutLocked = capabilities.find((entry) => entry.feature === 'portChannelLacpTimeout')?.display !== 'available'
 
   return <>
     <div className="screen-connection">
@@ -358,17 +363,67 @@ export function LagManagerView({
           <p className="field-note">This is <code>show port-channel &lt;id&gt; all-ports</code> scraped by the client — offered per request (DR-075), never the table's source.</p>
         </section>}
 
+        <section className="panel lag-property-panel" aria-labelledby="lag-properties-title">
+          <div className="panel-heading">
+            <div><p className="eyebrow">PORT-CHANNEL FORM</p><h3 id="lag-properties-title">Edit Port-Channel properties</h3></div>
+            <span className="panel-index">FORM</span>
+          </div>
+          <div className="lag-entity-picker">
+            <label htmlFor="lag-select">Port-Channel</label>
+            <select id="lag-select" name="lag-select" value={selected} onChange={(event) => onSelect(event.target.value)} disabled={!canPick}>
+              {rows.map((row) => <option key={row.name} value={row.name}>{row.name} · group {row.group}</option>)}
+            </select>
+          </div>
+          {selectedRow === undefined
+            ? <EmptyState heading="There is no Port-Channel to edit." hint="Use the create workflow below to add the first one." />
+            : <div className="lag-editor-grid">
+              <aside className="lag-entity-summary" aria-label={`${selectedRow.name} current state`}>
+                <p className="eyebrow">SELECTED ENTITY</p>
+                <h4>{selectedRow.name}</h4>
+                <dl>
+                  <div><dt>Group</dt><dd>{selectedRow.group}</dd></div>
+                  <div><dt>Members</dt><dd>{selectedRow.members?.join(', ') || 'None'}</dd></div>
+                  <div><dt>LACP mode</dt><dd>{selectedRow.lacpMode ?? 'Not configured'}</dd></div>
+                  <div><dt>Device link</dt><dd>{selectedRow.deviceLinkState ?? 'No dense answer'}</dd></div>
+                  <div><dt>Protocol</dt><dd>{selectedRow.deviceProtocol ?? 'No dense answer'}</dd></div>
+                  <div><dt>Layer 2 mode</dt><dd>{selectedRow.l2Mode ?? 'Not reported'}</dd></div>
+                </dl>
+                <p className="field-note">Current values come from running-config. Edit only the fields you want to stage; unchanged values are shown as context and are not added to the transaction.</p>
+              </aside>
+              <div className="lag-property-form">
+                {(fallbackLocked || timeoutLocked) && <p className="notice notice-warning">LACP fallback controls remain locked until their capability probe returns <strong>available</strong>. Minimum links can be edited independently.</p>}
+                <ResourceForm
+                  key={selectedRow.name}
+                  kind="port-channel"
+                  id={selectedRow.name}
+                  label={`Edit ${selectedRow.name} properties`}
+                  seedMode="current"
+                  seed={{
+                    ...(selectedRow.minimumLinks === undefined ? {} : { minLinks: selectedRow.minimumLinks }),
+                    ...(selectedRow.lacpFallback === undefined ? {} : { lacpFallback: selectedRow.lacpFallback }),
+                    ...(selectedRow.lacpTimeout === undefined ? {} : { lacpTimeout: selectedRow.lacpTimeout }),
+                  }}
+                  fieldLabels={{
+                    minLinks: 'Minimum link threshold',
+                    lacpFallback: 'LACP fallback behavior',
+                    lacpTimeout: 'LACP fallback timeout (seconds)',
+                  }}
+                  disabledFields={[
+                    ...(fallbackLocked ? ['lacpFallback'] : []),
+                    ...(timeoutLocked ? ['lacpTimeout'] : []),
+                  ]}
+                  disabled={busy}
+                  submitLabel="Add property changes to transaction"
+                  onSubmit={onPropertySubmit}
+                />
+              </div>
+            </div>}
+        </section>
+
         <section className="panel" aria-labelledby="lag-write-title">
-          <div className="panel-heading"><div><p className="eyebrow">STAGED CHANGE</p><h3 id="lag-write-title">Change one LAG</h3></div><span className="panel-index">02</span></div>
+          <div className="panel-heading"><div><p className="eyebrow">SPECIALIZED WORKFLOW</p><h3 id="lag-write-title">Membership, LACP mode, and lifecycle</h3></div><span className="panel-index">ACTION</span></div>
           {state === 'ready' && rows.length === 0 && fields.action !== 'create-lag' && <EmptyState heading="There is no Port-Channel to select, so only “Create a Port-Channel” can be staged." />}
           <form onSubmit={onPreview}>
-            {stagingOpen && <>
-              <label htmlFor="lag-select">Port-Channel</label>
-              <select id="lag-select" name="lag-select" value={selected} onChange={(event) => onSelect(event.target.value)} disabled={!canPick}>
-                {rows.map((row) => <option key={row.name} value={row.name}>{row.name} · group {row.group}</option>)}
-              </select>
-            </>}
-
             <label htmlFor="lag-action">Change</label>
             <select id="lag-action" name="lag-action" value={fields.action} onChange={(event) => onChange({ ...fields, action: event.target.value as LagAction })}>
               {LAG_ACTIONS.map((action) => <option key={action} value={action}>{LAG_ACTION_LABELS[action]}</option>)}

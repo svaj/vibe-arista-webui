@@ -89,6 +89,19 @@ describe('ResourceForm — the four-state model', () => {
     expect(screen.getByLabelText('name', { selector: 'input' })).toHaveValue('VOICE')
     expect(fieldBlock('name')).toHaveTextContent(/set — .*VOICE.* will be staged/u)
   })
+
+  it('current seeds stay unchanged while still showing the device value', async () => {
+    const { onSubmit } = renderVlanForm({ seed: { name: 'VOICE' }, seedMode: 'current' })
+    const name = screen.getByLabelText('name', { selector: 'input' })
+    expect(name).toHaveValue('VOICE')
+    expect(fieldBlock('name')).toHaveTextContent(/current value is .*VOICE.*nothing will be staged/u)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add to transaction' }))
+    expect(onSubmit.mock.calls[0][0]).toEqual({
+      name: { status: 'unchanged' },
+      state: { status: 'unchanged' },
+    })
+  })
 })
 
 describe('ResourceForm — validation is the descriptor’s own guard', () => {
