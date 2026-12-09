@@ -28,6 +28,7 @@ import { VlanManagement } from './features/vlans/VlanManagement'
 import { VlanAssignment } from './features/vlans/VlanAssignment'
 import { Connect } from './features/connect/Connect'
 import { TransactionProvider, useTransactionSnapshot } from './features/sessions/TransactionContext'
+import { useTransactionUnloadGuard } from './features/forms/use-transaction-unload-guard'
 import type { RouteRegistry } from './router'
 
 /** The only route registered so far; empty hashes redirect here and nav/deep links share the path. */
@@ -241,6 +242,9 @@ function App() {
 
 function RoutedShell({ routes }: { readonly routes: RouteRegistry }) {
   const transaction = useTransactionSnapshot()
+  // #202: the unload guard for a staged-but-uncommitted transaction — in-app hash navigation stays
+  // unguarded by contract (the coordinator survives it); leaving the page is what loses the handle.
+  useTransactionUnloadGuard()
   return <AppShell homePath={HOME_PATH} routes={routes} transaction={{ count: transaction.entries.length, status: transaction.status }} />
 }
 
