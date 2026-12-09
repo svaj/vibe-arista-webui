@@ -80,6 +80,7 @@ import { ConnectionHeader } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ResourceForm } from '../../components/ui/ResourceForm'
 import { StatePill } from '../../components/ui/StatePill'
 import { softErrorText, softRead, softValue, useDeviceRead } from '../../shared/use-device-read'
 import { useOperation } from '../../shared/use-operation'
@@ -90,6 +91,7 @@ import { managementInterfaces } from '../interfaces/InterfacesDashboard'
 import { TransactionScope, useTransaction, useTransactionSnapshot } from '../sessions/TransactionContext'
 import { hasControlOrLineBoundary, trunkGroupNameRefusal } from '../../shared/allowed-vlans'
 import { stageLines } from '../staged-batch'
+import { stageFormInput } from '../forms/stage-form'
 import type { ShowManagementApiHttpCommandsReply } from '../../eapi/show-contracts'
 
 import '../../eapi/show-contracts'
@@ -331,6 +333,22 @@ function VlanManagementWorkspace({ node, proxyConfigured = true }: VlanManagemen
     }), { progress: 'Adding the VLAN change to the shared transaction…', success: 'VLAN change added to the transaction. Review the device diff before committing in Transaction Center.' })
   }
 
+  /** The #203 proof-of-concept submit: the generic form's whole state goes through the #202 bridge
+   *  (`stageFormInput`) into the shared transaction — one entry, the client's own guards on the way.
+   *  The screen's risk notes (references, the management-VLAN flag) ride along as `risks`. */
+  async function stageResourceForm(formState: Parameters<typeof stageFormInput>[2]) {
+    if (busy || node === undefined || !canAct || transaction === undefined) return
+    const targetId = selectedId
+    const row = rows.find((candidate) => String(candidate.id) === targetId)
+    const risks = [
+      ...(row?.referencedBy ?? []),
+      ...(row?.managementVlan === true ? [`VLAN ${targetId} is the interface the device reports serving eAPI on`] : []),
+    ]
+    await operation.run(() => transaction.append(
+      stageFormInput('vlan', targetId, formState, { source: '/vlans/manage', action: `edit VLAN ${targetId}`, risks }),
+    ), { progress: 'Adding the VLAN form to the shared transaction…', success: 'VLAN form added to the transaction. Review the device diff before committing in Transaction Center.' })
+  }
+
   async function abortPending(session: ConfigSessionSummary) {
     if (busy || node === undefined || !/pending/iu.test(session.state)) return
     if (!await confirm({ title: 'Abort pending device session', body: `Abort pending device session ${session.name}? Its staged changes will be discarded. A pending session holds the config lock, which is why a preview or a probe fails until it is cleared.`, confirmLabel: 'Abort pending session', destructive: true, subject: session.name })) return
@@ -401,8 +419,26 @@ function VlanManagementWorkspace({ node, proxyConfigured = true }: VlanManagemen
           {!trunkAvailable && <p className="notice notice-warning" role="status">Trunk-group controls are disabled while the verdict is {trunkLabel}. An inconclusive probe is never treated as support.</p>}
         </section>
 
+        <section className="panel" aria-labelledby="resource-form-title">
+          <div className="panel-heading"><div><p className="eyebrow">RESOURCE FORM</p><h3 id="resource-form-title">Edit VLAN properties (generic form)</h3></div><span className="panel-index">03</span></div>
+          <p className="field-note">The #203 proof-of-concept: the client's <code>vlan</code> descriptor rendered generically — every changed property stages as ONE transaction entry through the #202 bridge, with the client's own guards refusing as the operator types. The action form below keeps the screen-specific workflows (delete, trunk groups) this descriptor does not cover.</p>
+          {/* The reference/management warnings live in the action form below (the screen's pinned copy);
+              the generic form only carries them into the staged entry's `risks`. */}
+          {selectedRow !== undefined && !selectedRow.unwritable && <ResourceForm
+            key={selectedRow.id}
+            kind="vlan"
+            id={String(selectedRow.id)}
+            label={`Edit VLAN ${String(selectedRow.id)}`}
+            seed={{ ...(selectedRow.name === undefined ? {} : { name: selectedRow.name }), ...(selectedRow.state === undefined ? {} : { state: selectedRow.state }) }}
+            disabled={busy || transactionBusy || !canAct}
+            submitLabel="Add VLAN form to transaction"
+            onSubmit={(formState) => void stageResourceForm(formState)}
+          />}
+          {selectedRow?.unwritable && <p className="notice notice-warning" role="status">This VLAN id is one the client can read but not write (DR-059), so the generic form refuses it rather than re-forming an id the device wrote strangely.</p>}
+        </section>
+
         <section className="panel" aria-labelledby="write-title">
-          <div className="panel-heading"><div><p className="eyebrow">STAGED CHANGE</p><h3 id="write-title">Change a VLAN</h3></div><span className="panel-index">03</span></div>
+          <div className="panel-heading"><div><p className="eyebrow">STAGED CHANGE</p><h3 id="write-title">Change a VLAN</h3></div><span className="panel-index">04</span></div>
           <form onSubmit={preview}>
             <label htmlFor="vlan-action">Action</label>
             <select id="vlan-action" value={action} onChange={(event) => setAction(event.target.value as VlanAction)}>
