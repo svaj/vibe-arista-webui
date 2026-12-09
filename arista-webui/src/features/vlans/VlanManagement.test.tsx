@@ -478,3 +478,56 @@ describe('VlanManagement — staged writes and the in-use guard', () => {
     expect(node.abortSession).toHaveBeenCalledWith('stale-pending')
   })
 })
+
+describe('VlanManagement — the #203 generic resource form (proof of concept)', () => {
+  it('renders the client’s vlan descriptor seeded from the device read', async () => {
+    const { node } = makeFakes()
+    await ready(node)
+
+    // The screen's default selection is the first writable VLAN (1 · default), which seeds the
+    // form: the name input carries the read value.
+    const form = await screen.findByRole('form', { name: 'Edit VLAN 1' })
+    expect(within(form).getByLabelText('name')).toHaveValue('default')
+    expect(within(form).getByLabelText('state')).toHaveValue('active')
+  })
+
+  it('stages the whole form as ONE transaction entry through the #202 bridge', async () => {
+    const { node, session } = makeFakes()
+    await ready(node)
+
+    const form = await screen.findByRole('form', { name: 'Edit VLAN 1' })
+    await userEvent.clear(within(form).getByLabelText('name'))
+    await userEvent.type(within(form).getByLabelText('name'), 'LAB40')
+    await userEvent.selectOptions(within(form).getByLabelText('state'), 'suspend')
+    await userEvent.click(within(form).getByRole('button', { name: 'Add VLAN form to transaction' }))
+
+    await screen.findByText(/VLAN form added to the transaction/u)
+    // One parent line, both changed fields under it — the descriptor's own composition, not the
+    // screen's hand-rolled `submodeCommands`.
+    expect(session.run).toHaveBeenLastCalledWith(['vlan 1', 'name LAB40', 'state suspend'])
+  })
+
+  it('the form’s no-form arm stages the client’s `no name` line', async () => {
+    const { node, session } = makeFakes()
+    await ready(node)
+
+    const form = await screen.findByRole('form', { name: 'Edit VLAN 1' })
+    // The seed made `state` a `set` field; leave it unchanged so only the name's `no` arm stages.
+    await userEvent.click(within(form).getAllByRole('button', { name: 'leave unchanged' })[1])
+    await userEvent.click(within(form).getAllByRole('button', { name: 'no form' })[0])
+    await userEvent.click(within(form).getByRole('button', { name: 'Add VLAN form to transaction' }))
+
+    await screen.findByText(/VLAN form added to the transaction/u)
+    expect(session.run).toHaveBeenLastCalledWith(['vlan 1', 'no name'])
+  })
+
+  it('an id the client cannot write refuses the form instead of rendering it', async () => {
+    const { node } = makeFakes('accepted', {
+      vlans: new Map<number, Vlan>([[5000, { id: 5000, name: 'ODD', state: 'active', trunkGroups: [] }]]),
+    })
+    await ready(node)
+
+    expect(await screen.findByText(/can read but not write/u)).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: /Edit VLAN/u })).toBeNull()
+  })
+})
