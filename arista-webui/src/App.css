@@ -237,6 +237,34 @@ tbody tr:last-child td { border-bottom: 0; }
 .lag-member.is-current { background: var(--teal-soft); }
 /* Foreign membership is the one state worth flagging: joining here unbundles from the other LAG. */
 .lag-member.is-foreign { border-color: var(--warning); background: var(--warning-soft); }
+.lag-entity-picker { display: grid; grid-template-columns: minmax(120px, 0.3fr) minmax(220px, 1fr); align-items: center; gap: 12px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.lag-entity-picker label { margin: 0; }
+.lag-editor-grid { display: grid; grid-template-columns: minmax(230px, 0.65fr) minmax(360px, 1.35fr); gap: 24px; align-items: start; }
+.lag-entity-summary { padding: 18px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-muted); }
+.lag-entity-summary h4 { margin-top: 7px; color: var(--ink); font-family: var(--mono); font-size: 18px; }
+.lag-entity-summary dl { display: grid; gap: 0; margin: 16px 0 0; }
+.lag-entity-summary dl > div { display: grid; grid-template-columns: minmax(90px, 0.7fr) minmax(0, 1fr); gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.lag-entity-summary dt { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.lag-entity-summary dd { color: var(--ink); font-family: var(--mono); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+.lag-entity-summary .field-note { margin-bottom: 0; }
+.lag-property-form .notice { margin-bottom: 14px; }
+.lag-property-form .resource-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.lag-property-form .resource-form > .notice,
+.lag-property-form .resource-form > .primary-button { grid-column: 1 / -1; }
+.lag-property-form .resource-form-field { padding: 14px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
+.lag-property-form .resource-form-field label { margin: 0 0 3px; }
+.lag-property-form .resource-form-field input,
+.lag-property-form .resource-form-field select { width: 100%; min-height: 42px; padding: 8px 10px; color: var(--ink); border: 1px solid #b9c7c1; border-radius: 4px; background: #fff; }
+.lag-property-form .resource-form-field .field-note { min-height: 18px; margin: 3px 0 8px; }
+
+@media (max-width: 980px) {
+  .lag-editor-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 680px) {
+  .lag-entity-picker,
+  .lag-property-form .resource-form { grid-template-columns: 1fr; }
+}
 
 /* S7 (#77) capability probe panel. The candidate textarea edits device-bound text, so it is mono and
    wraps hard; each feature block names its fold, then the client's per-candidate verdict table under

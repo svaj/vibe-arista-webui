@@ -67,6 +67,7 @@ import type { CapabilityClient } from '../../shared/use-capabilities'
 import { managementInterfaces } from '../interfaces/InterfacesDashboard'
 import { TransactionScope, useTransaction, useTransactionSnapshot } from '../sessions/TransactionContext'
 import { stageLines } from '../staged-batch'
+import { stageFormInput } from '../forms/stage-form'
 import { LagManagerView } from './LagManagerView'
 import type { LagAction, LagCapabilityView, LagFields, LagLiveCheck, LagManagerViewProps, LagRow, LagSessionRow, PortRow } from './LagManagerView'
 import type { ShowManagementApiHttpCommandsReply, ShowPortChannelDenseAggregator } from '../../eapi/show-contracts'
@@ -455,6 +456,7 @@ function LagWorkspace({ node, proxyConfigured = true }: LagManagerProps) {
       await operation.run(async () => { throw new Error(staged.refusal) })
       return
     }
+
     const lagAtStage = fields.action === 'create-lag' ? `Port-Channel${fields.group.trim()}` : lagName
     const risks = risksFor({ action: fields.action, lag: lagAtStage, batch: staged.batch })
     await operation.run(() => transaction.append({
@@ -466,6 +468,30 @@ function LagWorkspace({ node, proxyConfigured = true }: LagManagerProps) {
     }), {
       progress: 'Adding the LAG change to the shared transaction…',
       success: 'LAG change added to the transaction. Review the device diff before committing in Transaction Center.',
+    })
+  }
+
+  async function stageProperties(formState: Parameters<typeof stageFormInput>[2]) {
+    if (busy || transactionBusy || !canAct || selectedRow === undefined || transaction === undefined) return
+    const changesFallback = formState.lacpFallback?.status !== undefined && formState.lacpFallback.status !== 'unchanged'
+    const changesTimeout = formState.lacpTimeout?.status !== undefined && formState.lacpTimeout.status !== 'unchanged'
+    const risks = [
+      ...(changesFallback || changesTimeout ? [`Capability verdict: fallback ${fallbackFeature?.display ?? 'unknown'}; timeout ${timeoutFeature?.display ?? 'unknown'}.`] : []),
+      ...(selectedRow.minimumLinks !== undefined && selectedRow.members !== undefined ? [`${selectedRow.name} currently has ${String(selectedRow.members.length)} configured members and minimum-links ${String(selectedRow.minimumLinks)}.`] : []),
+    ]
+    await operation.run(() => {
+      if (changesFallback && fallbackFeature?.display !== 'available') throw new Error('LACP fallback cannot be staged until the capability probe returns available.')
+      if (changesTimeout && timeoutFeature?.display !== 'available') throw new Error('LACP fallback timeout cannot be staged until the capability probe returns available.')
+      return transaction.append(
+        stageFormInput('port-channel', selectedRow.name, formState, {
+          source: '/lags',
+          action: `edit ${selectedRow.name} properties`,
+          risks,
+        }),
+      )
+    }, {
+      progress: 'Adding the Port-Channel properties to the shared transaction…',
+      success: 'Port-Channel property changes added to the transaction. Review the device diff before committing in Transaction Center.',
     })
   }
 
@@ -520,6 +546,7 @@ function LagWorkspace({ node, proxyConfigured = true }: LagManagerProps) {
     onMemberToggle: memberToggle,
     selected: lagName,
     onSelect: selectLag,
+    onPropertySubmit: (formState) => void stageProperties(formState),
     onPreview: (event) => void preview(event),
     onAbortPending: (session) => void abortPending(session),
     onVerify: () => void verify(),
