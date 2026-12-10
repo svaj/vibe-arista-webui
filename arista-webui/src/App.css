@@ -25,7 +25,7 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
 .primary-button:hover:not(:disabled) { background: var(--accent-dark); }
 .danger-button { color: var(--danger); border-color: #e5bcb4; background: #fff; }
 .danger-button:hover:not(:disabled) { background: #fff2ef; border-color: var(--danger); }
-.inventory-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 22px; border: 1px solid var(--line); background: rgba(255,255,255,0.82); }
+.inventory-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 22px; border: 1px solid var(--line); background: rgba(255,255,255,0.82); }
 .inventory-strip > div { display: flex; min-height: 70px; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px; }
 .inventory-strip > div + div { border-left: 1px solid var(--line); }
 .metric-label { color: var(--muted); font-size: 12px; }
@@ -34,6 +34,9 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
 .panel, .review-panel { min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
 .panel { padding: 22px; }
 .panel-heading { justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.interface-visibility-controls { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: -10px 0 18px; }
+.interface-visibility-toggle { min-height: 34px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 12px; }
+.interface-visibility-toggle[aria-pressed='true'] { border-color: var(--accent); background: rgba(23, 98, 148, 0.08); color: var(--ink); }
 .panel-index { color: #94a19d; font-family: var(--mono); font-size: 13px; }
 .assignment-panel form { display: grid; gap: 10px; }
 label { margin-top: 9px; color: var(--ink); font-size: 13px; font-weight: 650; }

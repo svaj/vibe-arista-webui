@@ -549,6 +549,34 @@ export interface ShowVrrpReply {
   readonly virtualRouters: readonly unknown[]
 }
 
+/**
+ * `show ntp status` — one captured reply, with status kept as the device's raw string.
+ * The supplied capture answers `"unsynchronised"`; no status vocabulary is invented here.
+ */
+export interface ShowNtpStatusReply {
+  readonly status: string
+}
+
+/** One peer from `show ntp associations`. Numeric fields and peer identity are from the supplied capture. */
+export interface ShowNtpPeerAssociation {
+  readonly delay: number
+  readonly jitter: number
+  readonly lastReceived: number
+  readonly peerType: string
+  readonly reachabilityHistory: readonly boolean[]
+  readonly condition: string
+  readonly offset: number
+  readonly peerIpAddr: string
+  readonly pollInterval: number
+  readonly refid: string
+  readonly stratumLevel: number
+}
+
+/** `show ntp associations` — peers keyed by hostname or address. */
+export interface ShowNtpAssociationsReply {
+  readonly peers: Readonly<Record<string, ShowNtpPeerAssociation>>
+}
+
 declare module '@devhax-heavy-industries/arista-eapi' {
   interface ShowContracts {
     version: ShowVersionReply
@@ -585,5 +613,7 @@ declare module '@devhax-heavy-industries/arista-eapi' {
     'ip ospf neighbor': ShowIpOspfNeighborReply
     'route-map': ShowRouteMapReply
     vrrp: ShowVrrpReply
+    'ntp status': ShowNtpStatusReply
+    'ntp associations': ShowNtpAssociationsReply
   }
 }

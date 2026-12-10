@@ -94,6 +94,8 @@ export interface InterfaceRow {
   readonly editable: boolean
   readonly link?: string
   readonly protocol?: string
+  /** Whether `show interfaces status` contained a row for this name. */
+  readonly statusPresent: boolean
   /** The configured administrative state — `up`/`down`, or `Not reported` when the block writes neither. */
   readonly admin: string
   readonly description?: string
@@ -110,6 +112,7 @@ export interface InterfaceRow {
 type Data = {
   rows: readonly InterfaceRow[]
   sessions: readonly ConfigSessionSummary[]
+  statusKnown: boolean
   statusError?: string
   managementError?: string
   identity?: DeviceIdentity
@@ -166,6 +169,10 @@ const BAND_LABEL: Record<BandPath, string> = {
 
 const ADMIN_LABEL = (iface: Interface): string => (iface.shutdown === undefined ? 'Not reported' : iface.shutdown ? 'down' : 'up')
 
+function isNotPresentStatus(value: string | undefined): boolean {
+  return value !== undefined && /^not[\s_-]*present$/iu.test(value)
+}
+
 /**
  * A control character would end or corrupt the config line this client reads back — the same rule the
  * client applies inside its own description verb. Written as a code-point scan rather than a regex
@@ -199,6 +206,10 @@ function InterfacesWorkspace({ node, proxyConfigured = true }: InterfacesDashboa
   const [action, setAction] = useState<InterfaceAction>('set-description')
   const [description, setDescription] = useState('')
   const [mtu, setMtu] = useState('')
+  const [hideNotPresent, setHideNotPresent] = useState(true)
+  const [hideNotReported, setHideNotReported] = useState(true)
+  const [hideNotConnected, setHideNotConnected] = useState(false)
+  const [hideProtocolNotUp, setHideProtocolNotUp] = useState(false)
 
   const read = useDeviceRead<Data>(
     async () => {
@@ -225,6 +236,8 @@ function InterfacesWorkspace({ node, proxyConfigured = true }: InterfacesDashboa
       const served = managementInterfaces(softValue(management))
       const statuses = softValue(status) ?? new Map<string, InterfaceStatus>()
       const groups = membersByGroup(interfaces)
+      const statusError = softErrorText(status)
+      const statusKnown = statusError === undefined
 
       const names = [...new Set([...interfaces.keys(), ...statuses.keys(), ...addresses.keys()])].sort(DEVICE_ORDER)
       const rows: InterfaceRow[] = names.map((name) => {
@@ -235,6 +248,7 @@ function InterfacesWorkspace({ node, proxyConfigured = true }: InterfacesDashboa
           name,
           kind: entered?.kind ?? 'Unrecognised',
           editable: isInterfaceName(name) && entered !== undefined,
+          statusPresent: statusKnown && statuses.has(name),
           ...(link?.status === undefined ? {} : { link: link.status }),
           ...(link?.protocol === undefined ? {} : { protocol: link.protocol }),
           admin: ADMIN_LABEL(entered ?? { name, kind: null }),
@@ -248,11 +262,11 @@ function InterfacesWorkspace({ node, proxyConfigured = true }: InterfacesDashboa
         }
       })
 
-      const statusError = softErrorText(status)
       const managementError = softErrorText(management)
       return {
         rows,
         sessions: sessions.sessions,
+        statusKnown,
         ...(statusError === undefined ? {} : { statusError }),
         ...(managementError === undefined ? {} : { managementError }),
         ...(identity === undefined ? {} : { identity }),
@@ -264,6 +278,14 @@ function InterfacesWorkspace({ node, proxyConfigured = true }: InterfacesDashboa
 
   const data = read.state.kind === 'ready' ? read.state.data : undefined
   const rows = data?.rows ?? []
+  const statusKnown = data?.statusKnown ?? false
+  const visibleRows = rows.filter((row) => {
+    if (hideNotPresent && statusKnown && (!row.statusPresent || isNotPresentStatus(row.link) || isNotPresentStatus(row.protocol))) return false
+    if (hideNotReported && statusKnown && row.statusPresent && row.link === undefined && row.protocol === undefined) return false
+    if (hideNotConnected && row.link !== undefined && row.link !== 'connected') return false
+    if (hideProtocolNotUp && row.protocol !== undefined && row.protocol !== 'up') return false
+    return true
+  })
   const selectedRow = rows.find((row) => row.name === portChoice) ?? rows[0]
   const selected = selectedRow?.name ?? ''
   const canAct = proxyConfigured && node !== undefined && transaction !== undefined && transactionState.status !== 'uncertain'
@@ -393,16 +415,25 @@ function InterfacesWorkspace({ node, proxyConfigured = true }: InterfacesDashboa
         {data.managementError !== undefined && <p className="notice notice-warning" role="status">The management-API read failed: <code className="read-error">{data.managementError}</code> The Management path column reads Unknown, which is not a promise that a port is safe to shut down.</p>}
         <div className="inventory-strip" aria-label="Interface inventory">
           <div><span className="metric-label">Interfaces</span><strong>{rows.length}</strong></div>
-          <div><span className="metric-label">Connected</span><strong>{rows.filter((row) => row.link === 'connected').length}</strong></div>
-          <div><span className="metric-label">Administratively down</span><strong>{rows.filter((row) => row.admin === 'down').length}</strong></div>
+          <div><span className="metric-label">Visible</span><strong>{visibleRows.length}</strong></div>
+          <div><span className="metric-label">Connected</span><strong>{visibleRows.filter((row) => row.link === 'connected').length}</strong></div>
+          <div><span className="metric-label">Administratively down</span><strong>{visibleRows.filter((row) => row.admin === 'down').length}</strong></div>
           <div><span className="metric-label">Pending sessions</span><strong>{data.sessions.filter((session) => session.state === 'pending').length}</strong></div>
         </div>
 
         <section className="panel" aria-labelledby="table-title">
-          <div className="panel-heading"><div><p className="eyebrow">RUNNING CONFIG + STATUS</p><h3 id="table-title">Every interface</h3></div><span className="panel-index">{rows.length.toString().padStart(2, '0')}</span></div>
-          {rows.length === 0
-            ? <EmptyState heading="The device returned no interfaces at all." hint="A running-config read that succeeds with no interface sections means an unconfigured device — it does not mean the ports do not exist." />
-            : <DataTable columns={columns} rows={rows} rowKey={(row) => row.name} label="Interface inventory" />}
+          <div className="panel-heading"><div><p className="eyebrow">RUNNING CONFIG + STATUS</p><h3 id="table-title">Visible interfaces</h3></div><span className="panel-index">{visibleRows.length.toString().padStart(2, '0')}</span></div>
+          <div className="interface-visibility-controls" aria-label="Interface visibility">
+            <button type="button" className="interface-visibility-toggle" aria-pressed={hideNotPresent} disabled={!statusKnown} onClick={() => setHideNotPresent((value) => !value)}>Hide interfaces not present in status</button>
+            <button type="button" className="interface-visibility-toggle" aria-pressed={hideNotReported} disabled={!statusKnown} onClick={() => setHideNotReported((value) => !value)}>Hide interfaces with no reported link or protocol</button>
+            <button type="button" className="interface-visibility-toggle" aria-pressed={hideNotConnected} disabled={!statusKnown} onClick={() => setHideNotConnected((value) => !value)}>Hide interfaces not connected</button>
+            <button type="button" className="interface-visibility-toggle" aria-pressed={hideProtocolNotUp} disabled={!statusKnown} onClick={() => setHideProtocolNotUp((value) => !value)}>Hide interfaces whose line protocol is not up</button>
+          </div>
+          {visibleRows.length === 0
+            ? rows.length === 0
+              ? <EmptyState heading="The device returned no interfaces at all." hint="A running-config read that succeeds with no interface sections means an unconfigured device — it does not mean the ports do not exist." />
+              : <EmptyState heading="No interfaces match the visibility filters." hint="Clear one or more interface visibility controls to show rows again." />
+            : <DataTable columns={columns} rows={visibleRows} rowKey={(row) => row.name} label="Interface inventory" />}
         </section>
 
         <section className="panel" aria-labelledby="write-title">
