@@ -29,6 +29,8 @@ import type {
   ShowIpOspfReply,
   ShowManagementApiHttpCommandsReply,
   ShowMlagReply,
+  ShowNtpAssociationsReply,
+  ShowNtpStatusReply,
   ShowPortChannelDenseReply,
   ShowRouteMapReply,
   ShowSpanningTreeReply,
@@ -60,6 +62,8 @@ describe('the augmentation lands on every modelled M13 literal (ARCHITECTURE §9
     expectTypeOf<Exactly<ShowReply<'ip ospf neighbor'>, ShowIpOspfNeighborReply>>().toEqualTypeOf<true>()
     expectTypeOf<Exactly<ShowReply<'route-map'>, ShowRouteMapReply>>().toEqualTypeOf<true>()
     expectTypeOf<Exactly<ShowReply<'vrrp'>, ShowVrrpReply>>().toEqualTypeOf<true>()
+    expectTypeOf<Exactly<ShowReply<'ntp status'>, ShowNtpStatusReply>>().toEqualTypeOf<true>()
+    expectTypeOf<Exactly<ShowReply<'ntp associations'>, ShowNtpAssociationsReply>>().toEqualTypeOf<true>()
   })
 
   it('`show lag` stays unmodelled until a capture exists — no invented LAG shape (STATUS §3)', () => {
@@ -138,6 +142,25 @@ describe('the contracts accept the recorded device replies verbatim (compiler-si
     dualPrimaryPortsErrdisabled: false,
   }
 
+  const capNtpStatus: ShowNtpStatusReply = { status: 'unsynchronised' }
+  const capNtpAssociations: ShowNtpAssociationsReply = {
+    peers: {
+      'ntp1.net.unc.edu': {
+        delay: 6.631,
+        jitter: 3.872,
+        lastReceived: 1796866738,
+        peerType: 'unicast',
+        reachabilityHistory: [true, true, true],
+        condition: 'reject',
+        offset: 78564.307,
+        peerIpAddr: '152.2.253.126',
+        pollInterval: 64,
+        refid: 'GPS',
+        stratumLevel: 1,
+      },
+    },
+  }
+
   // The 2026-11-06 capture of this command answered an empty map — that reply must type too.
   const capInterfacesStatusEmpty: ShowInterfacesStatusReply = { interfaceStatuses: {} }
 
@@ -196,6 +219,12 @@ describe('the contracts accept the recorded device replies verbatim (compiler-si
     expect(capMlag.state).toBe('disabled')
     expect(capMlag.mlagPorts['Active-full']).toBe(0)
     expect(capMlag.peerLink).toBe('')
+  })
+
+  it('the supplied NTP status and associations captures type their live fields', () => {
+    expect(capNtpStatus.status).toBe('unsynchronised')
+    expect(capNtpAssociations.peers['ntp1.net.unc.edu']?.peerIpAddr).toBe('152.2.253.126')
+    expect(capNtpAssociations.peers['ntp1.net.unc.edu']?.reachabilityHistory).toEqual([true, true, true])
   })
 
   // `…/recordings/7050tx-64-r-4.28.13.1M/show-management-api-http-commands--hw-inventory.json`,

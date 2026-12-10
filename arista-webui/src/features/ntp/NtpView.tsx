@@ -5,10 +5,8 @@
  * ## The boundary this view keeps honest (the #82 acceptance line)
  *
  * Everything here is CONFIGURED state read from `running-config all` via `node.ntp.get()`, and the
- * screen says so in its own header copy. The SYNCHRONIZATION half (stratum, clock offset, which peer
- * is synced) is NOT shown — it awaits `show ntp status` / `show ntp associations` captures that do
- * not exist for this device, so the panel states "not captured" and never fabricates a field. A test
- * pins that the synchronisation vocabulary never reaches the DOM.
+ * screen says so in its own header copy. The synchronisation half is a separate best-effort read of
+ * `show ntp status` and `show ntp associations`; failures fold into their own unknown/error states.
  *
  * Configured text (a server address the device wrote) renders as trusted `<code>`; the only untrusted
  * free text that could carry an HTML sink is the config diff, which renders in a real `<pre>` — the
@@ -24,11 +22,27 @@ import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { StatePill } from '../../components/ui/StatePill'
 import type { SourceStem } from './ntp-rules'
+import type { ShowNtpAssociationsReply, ShowNtpStatusReply } from '../../eapi/show-contracts'
 
 export interface NtpServerRowView {
   readonly address: string
   readonly prefer: boolean
   onRemove: (address: string) => void
+}
+
+export interface NtpAssociationRowView {
+  readonly peer: string
+  readonly peerIpAddr: string
+  readonly peerType: string
+  readonly stratumLevel: number
+  readonly condition: string
+  readonly refid: string
+  readonly delay: number
+  readonly jitter: number
+  readonly offset: number
+  readonly pollInterval: number
+  readonly lastReceived: number
+  readonly reachabilityHistory: readonly boolean[]
 }
 
 export interface NtpViewProps {
@@ -66,8 +80,11 @@ export interface NtpViewProps {
   readonly onUnsetSource: () => void
   readonly onDefaultSource: () => void
 
-  // --- synchronisation (uncaptured) -----------------------------------------------------------
-  // Rendered from a fixed panel, no device data — there is nothing to feed.
+  // --- synchronisation (live reads) ------------------------------------------------------------
+  readonly ntpStatus?: ShowNtpStatusReply
+  readonly ntpStatusFailure?: string
+  readonly ntpAssociations?: ShowNtpAssociationsReply
+  readonly ntpAssociationsFailure?: string
 
   readonly busy: boolean
   readonly canAct: boolean
@@ -104,6 +121,10 @@ export function NtpView(props: NtpViewProps): ReactElement {
     onSetSource,
     onUnsetSource,
     onDefaultSource,
+    ntpStatus,
+    ntpStatusFailure,
+    ntpAssociations,
+    ntpAssociationsFailure,
     busy,
     canAct,
     notice,
@@ -119,6 +140,35 @@ export function NtpView(props: NtpViewProps): ReactElement {
     { header: 'Address', cell: (row) => <code>{row.address}</code> },
     { header: 'Preference', cell: (row) => row.prefer ? <StatePill value="preferred" /> : 'normal' },
     { header: 'Action', cell: (row) => <button className="danger-button" type="button" onClick={() => row.onRemove(row.address)} disabled={!canAct || busy}>Remove server {row.address}</button> },
+  ]
+
+  const associationRows: readonly NtpAssociationRowView[] = Object.entries(ntpAssociations?.peers ?? {}).map(([peer, association]) => ({
+    peer,
+    peerIpAddr: association.peerIpAddr,
+    peerType: association.peerType,
+    stratumLevel: association.stratumLevel,
+    condition: association.condition,
+    refid: association.refid,
+    delay: association.delay,
+    jitter: association.jitter,
+    offset: association.offset,
+    pollInterval: association.pollInterval,
+    lastReceived: association.lastReceived,
+    reachabilityHistory: association.reachabilityHistory,
+  }))
+  const associationColumns: readonly DataTableColumn<NtpAssociationRowView>[] = [
+    { header: 'Peer', cell: (row) => <code>{row.peer}</code> },
+    { header: 'IP address', cell: (row) => <code>{row.peerIpAddr}</code> },
+    { header: 'Type', cell: (row) => row.peerType },
+    { header: 'Condition', cell: (row) => <StatePill value={row.condition} /> },
+    { header: 'Stratum', numeric: true, cell: (row) => row.stratumLevel.toString() },
+    { header: 'Refid', cell: (row) => <code>{row.refid}</code> },
+    { header: 'Delay (ms)', numeric: true, cell: (row) => row.delay.toFixed(3) },
+    { header: 'Offset (ms)', numeric: true, cell: (row) => row.offset.toFixed(3) },
+    { header: 'Jitter (ms)', numeric: true, cell: (row) => row.jitter.toFixed(3) },
+    { header: 'Poll (s)', numeric: true, cell: (row) => row.pollInterval.toString() },
+    { header: 'Last received', numeric: true, cell: (row) => row.lastReceived.toString() },
+    { header: 'Reachability', cell: (row) => row.reachabilityHistory.map((reachable) => reachable ? '1' : '0').join(' ') },
   ]
 
   return <section className="workspace" aria-labelledby="workspace-title">
@@ -240,16 +290,23 @@ export function NtpView(props: NtpViewProps): ReactElement {
       {sourceError !== undefined && <p className="notice notice-error" role="alert">{sourceError}</p>}
     </section>
 
-    {/* Synchronisation state — deliberately uncaptured */}
+    {/* Synchronisation state */}
     <section className="panel" aria-labelledby="ntp-sync-title">
       <div className="panel-heading">
         <div><p className="eyebrow">SYNCHRONISATION</p><h3 id="ntp-sync-title">Live NTP state</h3></div>
-        <span className="panel-index">not captured</span>
+        <span className="panel-index">{ntpStatus === undefined ? 'unknown' : 'reported'}</span>
       </div>
-      <EmptyState
-        heading="Synchronisation state is unknown — not captured."
-        hint={'This device has no `show ntp status` / `show ntp associations` capture yet (the CAPTURES gate on issue #82), so clock level, time offset and peer state are not shown and are never guessed. The section lights up only once those captures exist.'}
-      />
+      {ntpStatus === undefined
+        ? <p className="field-note">{ntpStatusFailure === undefined ? 'NTP status has not answered yet.' : `NTP status could not be read: ${ntpStatusFailure}`}</p>
+        : <p className="field-note">Status: <StatePill value={ntpStatus.status} /></p>}
+
+      {ntpAssociationsFailure !== undefined
+        ? <p className="notice notice-error" role="status">NTP associations could not be read: {ntpAssociationsFailure}</p>
+        : ntpAssociations === undefined
+          ? <p className="field-note">NTP associations have not answered yet.</p>
+          : associationRows.length === 0
+            ? <EmptyState heading="No NTP associations are reported." hint="The device answered show ntp associations with an empty peers map." />
+            : <DataTable columns={associationColumns} rows={associationRows} rowKey={(row) => row.peer} label="NTP associations" />}
     </section>
 
     {notice !== '' && <p className="notice notice-success operation-result" role="status">{notice}</p>}

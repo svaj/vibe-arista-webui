@@ -12,7 +12,7 @@
  * illustrative test scenario data — the hardware capture redacts it — because what the test pins is
  * that the device's own `urls` answer, not an invented rule, decides the Management-path column.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeNode } from '@devhax-heavy-industries/arista-eapi/testing'
@@ -137,7 +137,7 @@ describe('InterfacesDashboard — reads', () => {
     expect(node.listSessions).not.toHaveBeenCalled()
   })
 
-  it('lists every configured interface with scoped headers and the capture-shaped status tokens', async () => {
+  it('lists status-present interfaces by default and hides absent interfaces by default', async () => {
     const { node } = makeClient()
     await ready(node)
 
@@ -149,11 +149,12 @@ describe('InterfacesDashboard — reads', () => {
     expect(screen.getByRole('cell', { name: 'notconnect' })).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: 'lowerLayerDown' })).toBeInTheDocument()
     // Config-side answers the status command does not carry on either target:
-    expect(screen.getAllByText('9214').length).toBeGreaterThan(1)          // mtu line from running-config
-    expect(screen.getByRole('cell', { name: 'down' })).toBeInTheDocument()  // Ethernet22 has the `shutdown` line
+    expect(screen.getAllByText('9214').length).toBeGreaterThanOrEqual(1)  // mtu line from running-config
+    expect(screen.queryByText('Ethernet22')).not.toBeInTheDocument()       // absent from status by default
+    expect(screen.queryByText('Management1')).not.toBeInTheDocument()      // absent from status by default
     // Absence is a third answer (DR-029): a block writing neither `shutdown` nor `no shutdown` reads
     // `Not reported`, never `up` and never `down`. Ethernet1 is that row.
-    expect(screen.getAllByText('Not reported').length).toBeGreaterThanOrEqual(9)
+    expect(screen.getAllByText('Not reported').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('cell', { name: 'to-desk-12' })).toBeInTheDocument()
     // DR-075's relation, inverted: the member row names its group. Two cells carry that token — the
     // `Port-Channel1` row's own name cell and `Ethernet2`'s LAG-member column. The name cell's
@@ -163,10 +164,80 @@ describe('InterfacesDashboard — reads', () => {
     expect(node.interfaces.getAll).toHaveBeenCalledWith({ status: 'skip' })
   })
 
+  it('visibility controls can reveal absent interfaces and hide connection/protocol states', async () => {
+    const { node } = makeClient()
+    await ready(node)
+
+    const absent = screen.getByRole('button', { name: 'Hide interfaces not present in status' })
+    const notConnected = screen.getByRole('button', { name: 'Hide interfaces not connected' })
+    const protocolNotUp = screen.getByRole('button', { name: 'Hide interfaces whose line protocol is not up' })
+
+    expect(absent).toHaveAttribute('aria-pressed', 'true')
+    expect(notConnected).toHaveAttribute('aria-pressed', 'false')
+    expect(protocolNotUp).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(absent)
+    expect(screen.getByText('Ethernet22')).toBeInTheDocument()
+    expect(screen.getByText('Management1')).toBeInTheDocument()
+
+    fireEvent.click(notConnected)
+    await waitFor(() => {
+      expect(within(screen.getByRole('table', { name: 'Interface inventory' })).getAllByRole('cell', { name: /^Port-Channel1/u })).toHaveLength(1)
+    })
+
+    fireEvent.click(protocolNotUp)
+    expect(screen.getByText('Ethernet1')).toBeInTheDocument()
+  })
+
+  it('hides notPresent status tokens such as Ethernet49-52 by default', async () => {
+    const { node } = makeClient({
+      interfaces: {
+        getAll: vi.fn(async () => configRows()),
+        getStatus: vi.fn(async () => new Map<string, InterfaceStatus>([
+          ...captureStatuses(),
+          ['Ethernet49', { name: 'Ethernet49', status: 'notPresent', protocol: 'notPresent', description: '' }],
+          ['Ethernet50', { name: 'Ethernet50', status: 'notPresent', protocol: 'notPresent', description: '' }],
+          ['Ethernet51', { name: 'Ethernet51', status: 'notPresent', protocol: 'notPresent', description: '' }],
+          ['Ethernet52', { name: 'Ethernet52', status: 'notPresent', protocol: 'notPresent', description: '' }],
+        ])),
+      },
+    })
+    await ready(node)
+
+    for (const name of ['Ethernet49', 'Ethernet50', 'Ethernet51', 'Ethernet52']) {
+      expect(screen.queryByText(name)).not.toBeInTheDocument()
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide interfaces not present in status' }))
+    for (const name of ['Ethernet49', 'Ethernet50', 'Ethernet51', 'Ethernet52']) {
+      expect(screen.getByText(name)).toBeInTheDocument()
+    }
+  })
+
+  it('can hide status rows with no reported link or protocol', async () => {
+    const { node } = makeClient({
+      interfaces: {
+        getAll: vi.fn(async () => configRows()),
+        getStatus: vi.fn(async () => new Map<string, InterfaceStatus>([
+          ['Ethernet1', { name: 'Ethernet1', description: '' }],
+        ])),
+      },
+    })
+    await ready(node)
+
+    const notReported = screen.getByRole('button', { name: 'Hide interfaces with no reported link or protocol' })
+    expect(notReported).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('Ethernet1')).not.toBeInTheDocument()
+
+    fireEvent.click(notReported)
+    expect(screen.getByText('Ethernet1')).toBeInTheDocument()
+  })
+
   it('renders an unreadable interface name as a listed, write-disabled row', async () => {
     const user = userEvent.setup()
     const { node } = makeClient()
     await ready(node)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide interfaces not present in status' }))
 
     expect(screen.getByText('name this client cannot parse')).toBeInTheDocument()
     expect(screen.getByText('Ethernet49/1')).toBeInTheDocument()
@@ -211,6 +282,7 @@ describe('InterfacesDashboard — reads', () => {
 
   it('the Management path column follows the device answer, not an invented rule', async () => {
     await ready(makeClient().node)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide interfaces not present in status' }))
 
     expect(screen.getByText('eAPI served here')).toBeInTheDocument()          // Management1 is the captured url
     expect(screen.getByText('Carries an IP address')).toBeInTheDocument()     // Vlan100 has an address, not a url
@@ -422,6 +494,7 @@ describe('per-port deep link into the trunk editor (#126)', () => {
   it('linkable rows carry a real anchor whose accessible name and href name the port', async () => {
     const { node } = makeClient()
     await ready(node)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide interfaces not present in status' }))
 
     for (const name of ['Ethernet1', 'Ethernet2', 'Ethernet22', 'Port-Channel1']) {
       const link = screen.getByRole('link', { name: `Edit trunk settings for ${name}` })
@@ -436,6 +509,7 @@ describe('per-port deep link into the trunk editor (#126)', () => {
   it('no link for a name the editor will not write, and none for sections S3 does not list', async () => {
     const { node } = makeClient()
     await ready(node)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide interfaces not present in status' }))
     // Ethernet49/1 fails the client's own name grammar (same predicate behind the editor's shut
     // controls); Management1/Vlan100 are not Ethernet/Port-Channel sections at all. A row S3 cannot
     // edit must not get a link dead-ending into a disabled form (#126 acceptance).
@@ -450,6 +524,7 @@ describe('per-port deep link into the trunk editor (#126)', () => {
     const user = userEvent.setup()
     const { node } = makeClient()
     await ready(node)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide interfaces not present in status' }))
     await user.click(screen.getByRole('link', { name: 'Edit trunk settings for Ethernet22' }))
     expect(window.location.hash).toBe('#/switches/manage?port=Ethernet22')
     window.location.hash = ''

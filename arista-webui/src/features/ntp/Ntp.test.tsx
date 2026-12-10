@@ -15,8 +15,8 @@
  *   and it goes through the destructive commit confirm;
  * - source change is destructive-confirm and names the currently configured interface (the only one
  *   the screen can see), never an in-band claim;
- * - "sync-status hidden / 'unknown — not captured'; never invent fields" — a panel says not captured
- *   and the synchronisation vocabulary never reaches the DOM;
+ * - "sync-status and associations are captured show reads" — status and peer fields render from
+ *   typed show replies while failures remain soft;
  * - "four states" — no-proxy, loading, failed read, ready (empty list is a normal ready state).
  * - the config diff renders in a real `<pre>` (tagName pin).
  */
@@ -53,6 +53,8 @@ interface Overrides {
   readonly settings?: DeviceSettings | Error
   readonly version?: string
   readonly versionFails?: boolean
+  readonly ntpStatusFails?: boolean
+  readonly ntpAssociationsFails?: boolean
   readonly diff?: string
   readonly diffRead?: boolean
   readonly commitError?: Error
@@ -77,9 +79,35 @@ function makeFakes(overrides: Overrides = {}) {
     return overrides.settings ?? settingsFixture()
   })
   const show = vi.fn(async (command: string) => {
-    if (command !== 'version') throw new Error(`SYNTHETIC unexpected show: ${command}`)
-    if (overrides.versionFails === true) throw new Error('SYNTHETIC show version exploded')
-    return { ...versionBase, ...(overrides.version === undefined ? {} : { version: overrides.version }) }
+    if (command === 'version') {
+      if (overrides.versionFails === true) throw new Error('SYNTHETIC show version exploded')
+      return { ...versionBase, ...(overrides.version === undefined ? {} : { version: overrides.version }) }
+    }
+    if (command === 'ntp status') {
+      if (overrides.ntpStatusFails === true) throw new Error('SYNTHETIC show ntp status refused')
+      return { status: 'unsynchronised' }
+    }
+    if (command === 'ntp associations') {
+      if (overrides.ntpAssociationsFails === true) throw new Error('SYNTHETIC show ntp associations refused')
+      return {
+        peers: {
+          'ntp1.net.unc.edu': {
+            delay: 6.631,
+            jitter: 3.872,
+            lastReceived: 1796866738,
+            peerType: 'unicast',
+            reachabilityHistory: [true, true, true],
+            condition: 'reject',
+            offset: 78564.307,
+            peerIpAddr: '152.2.253.126',
+            pollInterval: 64,
+            refid: 'GPS',
+            stratumLevel: 1,
+          },
+        },
+      }
+    }
+    throw new Error(`SYNTHETIC unexpected show: ${command}`)
   })
   const configSession = vi.fn(async () => session)
   const node = { ntp: { get }, show, configSession } as unknown as TestNode
@@ -373,22 +401,25 @@ describe('Ntp — the source form is version-gated; server writes are not', () =
 })
 
 // ====================================================================================================
-// Synchronisation stays uncaptured; the diff renders as a real <pre>
+// Synchronisation show reads; the diff renders as a real <pre>
 // ====================================================================================================
 
-describe('Ntp — sync state is not-captured, and the device diff renders in a PRE', () => {
-  it('the screen labels configured-not-synchronised and states sync state is not captured — inventing no fields', async () => {
+describe('Ntp — sync state show reads, and the device diff renders in a PRE', () => {
+  it('shows the captured status and association fields', async () => {
     const fakes = makeFakes()
     const { container } = renderScreen(fakes)
     await readyServers()
 
     expect(screen.getByText(/configured NTP state/u)).toBeInTheDocument()
-    expect(screen.getByText('Synchronisation state is unknown — not captured.')).toBeInTheDocument()
-    // no stratum / epoch / associating/associated-peer vocabulary may ever reach the DOM
-    expect(container.textContent).not.toMatch(/stratum|epoch|associating|associated peer/iu)
-    // and no invented status is claimed about the clock
+    expect(screen.getByText('unsynchronised')).toBeInTheDocument()
+    expect(screen.getByText('ntp1.net.unc.edu')).toBeInTheDocument()
+    expect(screen.getByText('152.2.253.126')).toBeInTheDocument()
+    expect(screen.getByText('GPS')).toBeInTheDocument()
     expect(fakes.show).toHaveBeenCalledWith('version')
-    expect(fakes.show.mock.calls.filter(([c]) => String(c).startsWith('ntp'))).toHaveLength(0)
+    expect(fakes.show).toHaveBeenCalledWith('ntp status')
+    expect(fakes.show).toHaveBeenCalledWith('ntp associations')
+    expect(container.textContent).not.toMatch(/epoch|associated peer/iu)
+    expect(fakes.show.mock.calls.filter(([c]) => String(c).startsWith('ntp'))).toHaveLength(2)
   })
 
   it('reads the device diff in the shared transaction without rendering a local review', async () => {

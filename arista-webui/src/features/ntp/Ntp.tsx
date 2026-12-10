@@ -35,9 +35,8 @@
  *
  * ## The half #82 keeps closed
  *
- * `show ntp status` / `show ntp associations` have no capture for this device, so no contract key is
- * fabricated and the synchronisation panel is a permanent "not captured" statement (the CAPTURES gate),
- * never stratum/peer/offset fields. See NtpView: a test pins that vocabulary never reaches the DOM.
+ * `show ntp status` / `show ntp associations` use capture-backed typed show contracts. Their replies
+ * are soft reads, so a show failure does not blank the configured NTP panels.
  */
 import { useState } from 'react'
 import type { FormEvent } from 'react'
@@ -54,6 +53,7 @@ import { stageDisplay } from '../staged-batch'
 import { NtpView } from './NtpView'
 import type { NtpServerRowView, NtpViewProps } from './NtpView'
 import { serverAddLine, serverAddressRule, sourceStem } from './ntp-rules'
+import type { ShowNtpAssociationsReply, ShowNtpStatusReply } from '../../eapi/show-contracts'
 
 // The typed `show('version')` overload (the F-tier extension) — same augmentation S6/S8 import.
 import '../../eapi/show-contracts'
@@ -79,6 +79,10 @@ interface ReadData {
   /** The raw `show version` string when that soft read succeeded — the source-form floor needs it. */
   readonly version?: string
   readonly identity?: DeviceIdentity
+  readonly ntpStatus?: ShowNtpStatusReply
+  readonly ntpStatusFailure?: string
+  readonly ntpAssociations?: ShowNtpAssociationsReply
+  readonly ntpAssociationsFailure?: string
 }
 
 const PROXY_PROMPT = 'Local proxy is not configured. Set EAPI_HOST, EAPI_USER, and EAPI_PASS in arista-webui/.env.local, then restart Vite.'
@@ -110,9 +114,13 @@ function NtpWorkspace({ node, proxyConfigured = true }: NtpProps) {
       // missing, while a failed version still leaves the settings/config reads intact.
       const versionRead = await softRead(node.show('version'))
       const version = softValue(versionRead)
+      const statusRead = await softRead(node.show('ntp status'))
+      const associationsRead = await softRead(node.show('ntp associations'))
       return {
         settings,
         ...(version === undefined ? {} : { version: version.version, identity: identityFrom(version) }),
+        ...((statusRead.kind === 'ok') ? { ntpStatus: statusRead.value } : (statusRead.error === '' ? {} : { ntpStatusFailure: statusRead.error })),
+        ...((associationsRead.kind === 'ok') ? { ntpAssociations: associationsRead.value } : (associationsRead.error === '' ? {} : { ntpAssociationsFailure: associationsRead.error })),
       }
     },
     [node],
@@ -321,6 +329,10 @@ function NtpWorkspace({ node, proxyConfigured = true }: NtpProps) {
     onSetSource: (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); beginSetSource() },
     onUnsetSource: beginUnsetSource,
     onDefaultSource: beginDefaultSource,
+    ...(data?.ntpStatus === undefined ? {} : { ntpStatus: data.ntpStatus }),
+    ...(data?.ntpStatusFailure === undefined ? {} : { ntpStatusFailure: data.ntpStatusFailure }),
+    ...(data?.ntpAssociations === undefined ? {} : { ntpAssociations: data.ntpAssociations }),
+    ...(data?.ntpAssociationsFailure === undefined ? {} : { ntpAssociationsFailure: data.ntpAssociationsFailure }),
     busy: busy || transactionBusy,
     canAct: canAct && state === 'ready',
     notice,
