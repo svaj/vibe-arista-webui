@@ -25,6 +25,7 @@ import { ConnectionHeader } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntityEditor, EntitySummary } from '../../components/ui/EntityEditor'
 import { StatePill } from '../../components/ui/StatePill'
 import { USER_ACTIONS, USER_ACTION_LABEL, ADMIN_ROLE } from './users-rules'
 import type { UserAction } from './users-rules'
@@ -140,6 +141,8 @@ export function UsersView({
   ]
 
   const secretField = fields.action === 'create-secret'
+  const isCreate = fields.action === 'create-secret' || fields.action === 'create-nologin' || fields.action === 'create-nopassword'
+  const selectedUser = rows.find((row) => row.name === fields.target)
 
   return <section className="workspace" aria-labelledby="workspace-title">
     <div className="screen-connection">
@@ -197,12 +200,45 @@ export function UsersView({
           : <DataTable columns={columns} rows={rows} rowKey={(row) => row.name} label="Local user accounts" />}
     </section>
 
-    <section className="panel" aria-labelledby="users-write-title">
-      <div className="panel-heading">
-        <div><p className="eyebrow">STAGED CHANGE</p><h3 id="users-write-title">Change a local user</h3></div>
-        <span className="panel-index">02</span>
-      </div>
-      <form onSubmit={onSubmitPreview}>
+    <EntityEditor
+      eyebrow="STAGED CHANGE"
+      title="Change a local user"
+      index="02"
+      selector={isCreate ? undefined : <>
+        <label htmlFor="users-target">Account</label>
+        <select id="users-target" value={fields.target} disabled={!canAct || busy || targetOptions.length === 0} onChange={(event) => onFieldChange('target', event.target.value)}>
+          {targetOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </>}
+      summary={isCreate
+        ? <EntitySummary
+          eyebrow="NEW ACCOUNT"
+          title={fields.name.trim() || 'Unnamed account'}
+          items={[
+            { label: 'Create mode', value: fields.action.replace('create-', '') },
+            { label: 'Optional privilege', value: fields.privilege.trim() || 'None' },
+            { label: 'Authentication', value: secretField ? fields.encryption : 'No login secret' },
+          ]}
+          note="Nothing is staged until validation succeeds. Secret values are redacted from preview and confirmation."
+        />
+        : selectedUser === undefined
+          ? <EmptyState heading="No account is selected." hint="Choose a local account above after the user read succeeds." />
+          : <EntitySummary
+            eyebrow="SELECTED ACCOUNT"
+            title={selectedUser.name}
+            items={[
+              { label: 'Privilege', value: selectedUser.privilege === undefined ? 'No line read' : String(selectedUser.privilege) },
+              { label: 'Role', value: selectedUser.role ?? 'No line read' },
+              { label: 'Login secret', value: selectedUser.loginLabel },
+              { label: 'SSH key', value: selectedUser.sshKey === undefined ? 'None read' : 'Configured' },
+              { label: 'Admin guard', value: selectedUser.admin ? 'Admin by this read' : 'Not admin by this read' },
+            ]}
+            note={selectedUser.builtInAdmin
+              ? 'The client refuses to delete this built-in admin name.'
+              : 'The browser cannot identify which account the local proxy uses, so the selected row is never labelled self.'}
+          />}
+    >
+      <form onSubmit={onSubmitPreview} aria-label="Local user change form">
         <label htmlFor="users-action">Action</label>
         <select id="users-action" value={fields.action} disabled={!canAct || busy} onChange={(event) => onActionChange(event.target.value as UserAction)}>
           {USER_ACTIONS.map((action) => <option key={action} value={action}>{USER_ACTION_LABEL[action]}</option>)}
@@ -213,13 +249,9 @@ export function UsersView({
           <label htmlFor="users-name">New username (one token)</label>
           <input id="users-name" name="users-name" value={fields.name} spellCheck={false} autoComplete="off" disabled={!canAct || busy} onChange={(event) => onFieldChange('name', event.target.value)} />
           {fieldErrors.name !== undefined && <p className="notice notice-error" role="alert">{fieldErrors.name}</p>}
-        </> : <>
-          <label htmlFor="users-target">Account</label>
-          <select id="users-target" value={fields.target} disabled={!canAct || busy || targetOptions.length === 0} onChange={(event) => onFieldChange('target', event.target.value)}>
-            {targetOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-          {fieldErrors.target !== undefined && <p className="notice notice-error" role="alert">{fieldErrors.target}</p>}
-        </>}
+        </> : fieldErrors.target !== undefined
+          ? <p className="notice notice-error" role="alert">{fieldErrors.target}</p>
+          : null}
 
         {secretField && <>
           <label htmlFor="users-encryption">Secret encoding to send</label>
@@ -278,7 +310,7 @@ export function UsersView({
               failed read gets its own enabled `Try again` inside the error alert instead. */}
         </div>
       </form>
-    </section>
+    </EntityEditor>
 
     {notice !== '' && <p className="notice notice-success operation-result" role="status" aria-live="polite">{notice}</p>}
     {failure !== '' && <div className="notice notice-error operation-result" role="alert"><strong>The device refused that.</strong><p>{failure}</p></div>}

@@ -32,6 +32,7 @@ import { ConnectionHeader } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntitySummary } from '../../components/ui/EntityEditor'
 import { ResourceForm } from '../../components/ui/ResourceForm'
 import type { ResourceFormState } from '../../components/ui/ResourceForm'
 import { StatePill } from '../../components/ui/StatePill'
@@ -377,19 +378,19 @@ export function LagManagerView({
           {selectedRow === undefined
             ? <EmptyState heading="There is no Port-Channel to edit." hint="Use the create workflow below to add the first one." />
             : <div className="lag-editor-grid">
-              <aside className="lag-entity-summary" aria-label={`${selectedRow.name} current state`}>
-                <p className="eyebrow">SELECTED ENTITY</p>
-                <h4>{selectedRow.name}</h4>
-                <dl>
-                  <div><dt>Group</dt><dd>{selectedRow.group}</dd></div>
-                  <div><dt>Members</dt><dd>{selectedRow.members?.join(', ') || 'None'}</dd></div>
-                  <div><dt>LACP mode</dt><dd>{selectedRow.lacpMode ?? 'Not configured'}</dd></div>
-                  <div><dt>Device link</dt><dd>{selectedRow.deviceLinkState ?? 'No dense answer'}</dd></div>
-                  <div><dt>Protocol</dt><dd>{selectedRow.deviceProtocol ?? 'No dense answer'}</dd></div>
-                  <div><dt>Layer 2 mode</dt><dd>{selectedRow.l2Mode ?? 'Not reported'}</dd></div>
-                </dl>
-                <p className="field-note">Current values come from running-config. Edit only the fields you want to stage; unchanged values are shown as context and are not added to the transaction.</p>
-              </aside>
+              <EntitySummary
+                eyebrow="SELECTED ENTITY"
+                title={selectedRow.name}
+                items={[
+                  { label: 'Group', value: selectedRow.group },
+                  { label: 'Members', value: selectedRow.members?.join(', ') || 'None' },
+                  { label: 'LACP mode', value: selectedRow.lacpMode ?? 'Not configured' },
+                  { label: 'Device link', value: selectedRow.deviceLinkState ?? 'No dense answer' },
+                  { label: 'Protocol', value: selectedRow.deviceProtocol ?? 'No dense answer' },
+                  { label: 'Layer 2 mode', value: selectedRow.l2Mode ?? 'Not reported' },
+                ]}
+                note="Current values come from running-config. Edit only the fields you want to stage; unchanged values are shown as context and are not added to the transaction."
+              />
               <div className="lag-property-form">
                 {(fallbackLocked || timeoutLocked) && <p className="notice notice-warning">LACP fallback controls remain locked until their capability probe returns <strong>available</strong>. Minimum links can be edited independently.</p>}
                 <ResourceForm

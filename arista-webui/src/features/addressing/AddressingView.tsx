@@ -27,6 +27,7 @@ import { ConnectionHeader } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntityEditor, EntitySummary } from '../../components/ui/EntityEditor'
 import { StatePill } from '../../components/ui/StatePill'
 import type { DeviceIdentity } from '../../shared/identity'
 import type { BandPath } from '../interfaces/InterfacesDashboard'
@@ -236,16 +237,35 @@ export function AddressingView({
           : <DataTable columns={addressingColumns} rows={rows} rowKey={(row) => row.name} label="IP interfaces from running-config" />}
       </>}
 
-      {/* The form stays visible even when the read failed (the sibling-screen shape): with no rows
-          there is nothing to select, so Preview is disabled rather than the intent hidden. */}
-      <section className="panel" aria-labelledby="addressing-form-title">
-        <div className="panel-heading"><h3 id="addressing-form-title">Stage an addressing change</h3></div>
-        <form onSubmit={onPreview}>
+      <EntityEditor
+        eyebrow="ROUTED INTERFACE"
+        title="Stage an addressing change"
+        index="FORM"
+        selector={<>
           <label htmlFor="addr-select">Interface</label>
           <select id="addr-select" name="addr-select" value={fields.iface} onChange={(event) => onChange({ ...fields, iface: event.target.value })} disabled={!canPick}>
             {rows.map((row) => <option key={row.name} value={row.name}>{row.name} · {row.kind}</option>)}
           </select>
-
+        </>}
+        summary={selectedRow === undefined
+          ? <EmptyState heading="No interface is selected." hint="Select an interface after a successful device read to see its current addressing state." />
+          : <EntitySummary
+            eyebrow="SELECTED INTERFACE"
+            title={selectedRow.name}
+            items={[
+              { label: 'Kind', value: selectedRow.kind },
+              { label: 'L3 state', value: !selectedRow.l3Known ? 'Unknown — address read failed' : selectedRow.routed ? 'routed' : 'not routed by parsed config' },
+              { label: 'Primary address', value: !selectedRow.l3Known ? 'Unknown' : selectedRow.address ?? 'None configured' },
+              { label: 'Secondary addresses', value: selectedRow.secondary === undefined || selectedRow.secondary.length === 0 ? 'None read' : selectedRow.secondary.join(', ') },
+              { label: 'MTU', value: selectedRow.mtu === undefined ? 'Not reported' : String(selectedRow.mtu) },
+              { label: 'VRF', value: selectedRow.vrf ?? 'Not bound' },
+              { label: 'Device status', value: !selectedRow.briefKnown ? 'Unknown — brief read failed' : selectedRow.deviceStatus ?? 'No row reported' },
+              { label: 'Management path', value: BAND_LABEL[selectedRow.bandPath] },
+            ]}
+            note="Configured values come from running-config. Device status comes from show ip interface brief; unknown answers are never replaced with config-derived values."
+          />}
+      >
+        <form onSubmit={onPreview} aria-label="Interface change form">
           <label htmlFor="addr-action">Change</label>
           <select id="addr-action" name="addr-action" value={fields.action} onChange={(event) => onChange({ ...fields, action: event.target.value as AddressingAction })}>
             {ADDRESSING_ACTIONS.map((action) => <option key={action} value={action}>{ADDRESSING_ACTION_LABELS[action]}</option>)}
@@ -269,13 +289,13 @@ export function AddressingView({
           {band.note !== undefined && <p className="notice notice-warning" role="status"><strong>In-band note for {fields.iface}:</strong> {band.note}</p>}
 
           <div className="review-actions">
-            <button type="submit" disabled={busy || !canPick}>Add to transaction</button>
+            <button className="primary-button" type="submit" disabled={busy || !canPick}>Add to transaction</button>
           </div>
         </form>
 
         {messages.notice !== '' && <p className="notice notice-success operation-result" role="status">{messages.notice}</p>}
         {messages.failure !== '' && <div className="notice notice-error operation-result" role="alert"><strong>The device or this screen refused that.</strong><p>{messages.failure}</p></div>}
-      </section>
+      </EntityEditor>
     </section>
   </>
 }

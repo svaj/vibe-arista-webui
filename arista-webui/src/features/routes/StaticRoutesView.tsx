@@ -29,6 +29,7 @@ import type { ConnectionState } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntityEditor, EntitySummary } from '../../components/ui/EntityEditor'
 import type { DeviceIdentity } from '../../shared/identity'
 import { READ_SCOPE_NOTE, ROUTE_ACTION_LABELS, ROUTE_ACTIONS } from './static-route-rules'
 import type { RouteAction, RouteFields, RouteGuard, RouteRow } from './static-route-rules'
@@ -112,6 +113,7 @@ export function StaticRoutesView({
   const usesTagField = fields.action === 'add-route' || fields.action === 'set-tag'
   const usesNameField = fields.action === 'add-route' || fields.action === 'set-name'
   const selectable = rows.length > 0
+  const selectedRoute = rows.find((row) => row.routeKey === fields.routeKey)
 
   return <section className="workspace" aria-labelledby="static-routes-title">
     <div className="screen-connection">
@@ -160,11 +162,44 @@ export function StaticRoutesView({
           : <DataTable columns={routeColumns} rows={rows} rowKey={(row) => row.routeKey} label="Static routes read from running-config" />}
     </section>
 
-    <section className="panel" aria-labelledby="static-routes-form-title">
-      <div className="panel-heading">
-        <div><p className="eyebrow">NAMED SESSION</p><h3 id="static-routes-form-title">Stage a static-route change</h3></div>
-        <span className="panel-index">01</span>
-      </div>
+    <EntityEditor
+      eyebrow="NAMED SESSION"
+      title="Stage a static-route change"
+      index="01"
+      selector={needsSelect ? <>
+        <label htmlFor="sr-select">Route from the read table</label>
+        <select id="sr-select" name="sr-select" value={fields.routeKey} onChange={(event) => onFieldsChange({ ...fields, routeKey: event.target.value })} disabled={!canAct || busy || !selectable}>
+          {rows.map((row) => <option key={row.routeKey} value={row.routeKey}>{row.optionLabel}</option>)}
+        </select>
+      </> : undefined}
+      summary={fields.action === 'add-route'
+        ? <EntitySummary
+          eyebrow="NEW ROUTE"
+          title={fields.prefix.trim() || 'Destination not entered'}
+          items={[
+            { label: 'Next hop', value: fields.nextHop.trim() || 'Not entered' },
+            { label: 'Distance', value: fields.distance.trim() || 'Not entered' },
+            { label: 'Tag', value: fields.tag.trim() || 'None' },
+            { label: 'Name', value: fields.routeName.trim() || 'None' },
+          ]}
+          note="A new route is validated from the values below, then reconstructed as the exact single line this client supports."
+        />
+        : selectedRoute === undefined
+          ? <EmptyState heading="No route is selected." hint="Choose a route from the running-config table before staging a removal or replacement." />
+          : <EntitySummary
+            eyebrow="SELECTED ROUTE"
+            title={selectedRoute.ipDest}
+            items={[
+              { label: 'Next hop', value: selectedRoute.nextHop },
+              { label: 'Next-hop address', value: selectedRoute.nextHopIp ?? 'None in line' },
+              { label: 'Distance', value: String(selectedRoute.distance) },
+              { label: 'Tag', value: selectedRoute.tag === undefined ? 'None' : String(selectedRoute.tag) },
+              { label: 'Name', value: selectedRoute.routeName ?? 'None' },
+              { label: 'Guard', value: selectedRoute.guard === undefined ? 'None' : selectedRoute.guard.kind },
+            ]}
+            note="All current values come from parsed running-config. Replacement actions restate every segment the client read."
+          />}
+    >
       <p className="field-note">
         One command line per session, always: this screen stages a single <code>ip route</code>/<code>no ip
         route</code> line, so there is never a batched delete whose diff the operator has not enumerated.
@@ -180,7 +215,7 @@ export function StaticRoutesView({
         here either.
       </p>
 
-      <form onSubmit={onPreview}>
+      <form onSubmit={onPreview} aria-label="Static route change form">
         <label htmlFor="sr-action">Action</label>
         <select
           id="sr-action"
@@ -193,10 +228,6 @@ export function StaticRoutesView({
         </select>
 
         {needsSelect && <>
-          <label htmlFor="sr-select">Route from the read table</label>
-          <select id="sr-select" name="sr-select" value={fields.routeKey} onChange={(event) => onFieldsChange({ ...fields, routeKey: event.target.value })} disabled={!canAct || busy || !selectable}>
-            {rows.map((row) => <option key={row.routeKey} value={row.routeKey}>{row.optionLabel}</option>)}
-          </select>
           {!selectable && <p className="field-note">The select is empty because the read answered no readable routes (or it failed above) — a removal or a replacement is built from read segments, so nothing here can be typed by hand.</p>}
           {guardNote !== undefined && <>
             <p className="notice notice-warning" role="status"><strong>In-band guard:</strong> {guardNote}</p>
@@ -291,7 +322,7 @@ export function StaticRoutesView({
         </div>
       </form>
 
-    </section>
+    </EntityEditor>
 
     {notice !== '' && <p className="notice notice-success operation-result" role="status">{notice}</p>}
     {failure !== '' && <div className="notice notice-error operation-result" role="alert"><strong>The device did not take that.</strong><p>{failure}</p></div>}

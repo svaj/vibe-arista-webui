@@ -20,6 +20,7 @@ import type { ConnectionState } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntityEditor, EntitySummary } from '../../components/ui/EntityEditor'
 import { StatePill } from '../../components/ui/StatePill'
 import type { SourceStem } from './ntp-rules'
 import type { ShowNtpAssociationsReply, ShowNtpStatusReply } from '../../eapi/show-contracts'
@@ -204,6 +205,13 @@ export function NtpView(props: NtpViewProps): ReactElement {
     {state === 'loading' && <p className="notice" role="status">Reading the running-config (NTP settings come from parsed config, M &#167;5 rows 155-157)…</p>}
     {readError !== undefined && <div className="notice notice-error" role="alert"><strong>The NTP read failed.</strong><p>{readError}</p><button className="quiet-button" type="button" onClick={onReload} disabled={busy}>Try again</button></div>}
 
+    <div className="inventory-strip" aria-label="NTP inventory">
+      <div><span className="metric-label">Configured servers</span><strong>{serversKnown ? String(serverCount) : 'Unread'}</strong></div>
+      <div><span className="metric-label">Synchronization</span><strong>{ntpStatus === undefined ? 'Unknown' : 'Reported'}</strong></div>
+      <div><span className="metric-label">Source interface</span><strong>{sourceKnown ? sourceInterface ?? 'Unset' : 'Unread'}</strong></div>
+      <div><span className="metric-label">Associations</span><strong>{ntpAssociations === undefined ? 'Unknown' : String(associationRows.length)}</strong></div>
+    </div>
+
     {/* Configured servers */}
     <section className="panel" aria-labelledby="ntp-servers-title">
       <div className="panel-heading">
@@ -254,11 +262,23 @@ export function NtpView(props: NtpViewProps): ReactElement {
     </section>
 
     {/* Configured source interface */}
-    <section className="panel" aria-labelledby="ntp-source-title">
-      <div className="panel-heading">
-        <div><p className="eyebrow">CONFIGURED</p><h3 id="ntp-source-title">NTP source interface</h3></div>
-        <span className="panel-index">{!sourceKnown ? 'unread' : sourceInterface === undefined ? 'unset' : 'set'}</span>
-      </div>
+    <EntityEditor
+      eyebrow="CONFIGURED"
+      title="NTP source interface"
+      index={!sourceKnown ? 'unread' : sourceInterface === undefined ? 'unset' : 'set'}
+      summary={<EntitySummary
+        eyebrow="CURRENT SOURCE"
+        title={sourceKnown ? sourceInterface ?? 'No source configured' : 'Source unread'}
+        items={[
+          { label: 'Read state', value: sourceKnown ? 'Running-config answered' : 'Unread' },
+          { label: 'Command form', value: sourceFormKnown ? 'Chosen from version' : 'Version not answered' },
+          { label: 'Servers configured', value: serversKnown ? String(serverCount) : 'Unread' },
+        ]}
+        note={!sourceKnown
+          ? 'No NTP read has answered, so this screen does not claim that the source is unset.'
+          : 'Changing the source can move where the device sends NTP. This screen cannot determine whether the current source carries its own eAPI path.'}
+      />}
+    >
       <p className="field-note">
         Current configured source: <strong>{!sourceKnown ? '(no NTP read has answered yet)' : sourceInterface === undefined ? '(none — the running-config carries no `ntp source` / `ntp local-interface` line)' : sourceInterface}</strong>.
         {!sourceFormKnown && ' The `show version` read has not answered, so the screen cannot pick the `ntp source` vs `ntp local-interface` form this device accepts; the source verbs below are refused until a refresh returns a version.'}
@@ -288,7 +308,7 @@ export function NtpView(props: NtpViewProps): ReactElement {
         </div>
       </form>
       {sourceError !== undefined && <p className="notice notice-error" role="alert">{sourceError}</p>}
-    </section>
+    </EntityEditor>
 
     {/* Synchronisation state */}
     <section className="panel" aria-labelledby="ntp-sync-title">
