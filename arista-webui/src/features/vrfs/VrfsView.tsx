@@ -18,6 +18,7 @@ import type { ConnectionState } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntityEditor, EntitySummary } from '../../components/ui/EntityEditor'
 import { StatePill } from '../../components/ui/StatePill'
 
 export interface VrfsRowView {
@@ -290,26 +291,39 @@ export function VrfsView(props: VrfsViewProps): ReactElement {
       {createError !== undefined && <p className="notice notice-error" role="alert">{createError}</p>}
     </section>
 
-    {/* Manage selected VRF */}
-    {selected === undefined
-      ? <section className="panel" aria-labelledby="vrfs-manage-title">
-        <div className="panel-heading">
-          <div><p className="eyebrow">NAMED SESSION</p><h3 id="vrfs-manage-title">Manage a VRF</h3></div>
-          <span className="panel-index">no selection</span>
-        </div>
-        <p className="field-note">Pick <strong>Manage</strong> on a row above to edit its rd, description, routing flags, or delete it. Every action stages its own named session.</p>
-      </section>
-      : <section className="panel" aria-labelledby="vrfs-manage-title">
-        <div className="panel-heading">
-          <div><p className="eyebrow">NAMED SESSION</p><h3 id="vrfs-manage-title">Managing <code>{selected.name}</code></h3></div>
-          <span className="panel-index">{selected.definitionForm}</span>
-        </div>
-        <p className="field-note">
-          Current config read: rd <strong>{selected.rd ?? '(none)'}</strong>, description <strong>{selected.description ?? '(none)'}</strong>,
-          IPv4 routing <strong>{selected.ipv4Routing ? 'enabled' : 'disabled'}</strong>, IPv6 routing <strong>{selected.ipv6Routing ? 'enabled' : 'disabled'}</strong>.
-          {selected.members.length > 0 && <> Ports assigned by config: {selected.members.map((m) => <code key={m}>{m}</code>)}.</>}
-        </p>
-
+    <EntityEditor
+      eyebrow="NAMED SESSION"
+      title={selected === undefined ? 'Manage a VRF' : `Managing ${selected.name}`}
+      index={selected?.definitionForm ?? 'no selection'}
+      selector={<>
+        <label htmlFor="vrf-manage-select">VRF</label>
+        <select
+          id="vrf-manage-select"
+          value={selected?.name ?? ''}
+          onChange={(event) => rows.find((row) => row.name === event.target.value)?.onManage(event.target.value)}
+          disabled={!canAct || busy || rows.length === 0}
+        >
+          <option value="">Choose a VRF</option>
+          {rows.map((row) => <option key={row.name} value={row.name}>{row.name}</option>)}
+        </select>
+      </>}
+      summary={selected === undefined
+        ? <EmptyState heading="No VRF is selected." hint="Choose a VRF above or use Manage on a table row to view and edit its configured state." />
+        : <EntitySummary
+          eyebrow="SELECTED VRF"
+          title={selected.name}
+          items={[
+            { label: 'Definition', value: selected.definitionForm },
+            { label: 'Route distinguisher', value: selected.rd ?? 'None' },
+            { label: 'Description', value: selected.description ?? 'None' },
+            { label: 'IPv4 routing', value: selected.ipv4Routing ? 'Enabled' : 'Disabled' },
+            { label: 'IPv6 routing', value: selected.ipv6Routing ? 'Enabled' : 'Disabled' },
+            { label: 'Assigned ports', value: selected.members.length === 0 ? 'None read' : selected.members.join(', ') },
+          ]}
+          note="The selected state is parsed running-config. Each action below still stages its own transaction entry."
+        />}
+    >
+      {selected === undefined ? null : <>
         <form onSubmit={onSetRd}>
           <label htmlFor="vrf-rd-field">Route distinguisher (one token; use Clear to remove via <code>no rd</code>)</label>
           <input id="vrf-rd-field" name="vrf-rd-field" value={rdDraft} spellCheck={false} autoComplete="off" onChange={(event) => onRdDraftChange(event.target.value)} disabled={!canAct || busy} />
@@ -352,7 +366,8 @@ export function VrfsView(props: VrfsViewProps): ReactElement {
           <button className="danger-button" type="button" onClick={onDeleteSelected} disabled={!canAct || busy}>Delete {selected.name}</button>
         </div>
         {selectedError !== undefined && <p className="notice notice-error" role="alert">{selectedError}</p>}
-      </section>}
+      </>}
+    </EntityEditor>
 
     {/* Interface assignment */}
     <section className="panel" aria-labelledby="vrfs-assign-title">

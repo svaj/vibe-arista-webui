@@ -117,10 +117,16 @@ export function SystemSettingsView({
     {state === 'loading' && <p className="notice" role="status">Reading the running-config (system settings come from parsed config, M8)…</p>}
     {readError !== undefined && <div className="notice notice-error" role="alert"><strong>The system read failed.</strong><p>{readError}</p><button className="quiet-button" type="button" onClick={onReload} disabled={busy}>Try again</button></div>}
 
+    <nav className="settings-section-nav" aria-label="System settings sections">
+      <a href="#system-hostname-title">Hostname</a>
+      <a href="#system-routing-title">IP routing</a>
+      {banners.map((banner) => <a key={banner.kind} href={`#system-banner-${banner.kind}-title`}>{banner.label}</a>)}
+    </nav>
+
     {/* The panels always render — the states ride the KNOWN/UNKNOWN props (DR-032 honesty: an
         un-read field never displays as a value), and every control is gated on `canAct`, which is
         false for no-proxy, failed-read, and mid-busy alike. */}
-    <>
+    <div className="settings-layout">
       <section className="panel" aria-labelledby="system-hostname-title">
         <div className="panel-heading">
           <div><p className="eyebrow">IDENTITY</p><h3 id="system-hostname-title">Hostname</h3></div>
@@ -194,7 +200,7 @@ export function SystemSettingsView({
           <button className="danger-button" type="button" onClick={() => banner.onRemove(banner.kind)} disabled={!canAct || busy || !banner.present}>Remove {banner.kind} banner</button>
         </div>
       </section>)}
-    </>
+    </div>
 
     {notice !== '' && <p className="notice notice-success operation-result" role="status">{notice}</p>}
     {failure !== '' && <div className="notice notice-error operation-result" role="alert"><strong>The device did not take that.</strong><p>{failure}</p></div>}

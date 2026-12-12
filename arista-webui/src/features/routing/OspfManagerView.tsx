@@ -25,6 +25,7 @@ import type { ConnectionState } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntityEditor, EntitySummary } from '../../components/ui/EntityEditor'
 import {
   OSPF_AREA_ASYMMETRY_NOTE,
   OSPF_EDITOR_STANDING_NOTE,
@@ -250,8 +251,37 @@ export function OspfManagerView(props: OspfManagerViewProps): ReactElement {
           : <p className="field-note" role="status">Adjacency count across every instance the answer named: <strong>{String(neighbor.total)}</strong>{neighbor.instancesOmittingList > 0 ? ` (plus ${String(neighbor.instancesOmittingList)} instance(s) whose answer omitted the neighbor list — unknown, not zero)` : ''}. The neighbor entry shape is carried by no capture, so only the count is shown.</p>}
     </section>
 
+    <EntityEditor
+      eyebrow="WRITE (STAGES ONLY)"
+      title="OSPF process editor"
+      index={process?.processId ?? 'no process'}
+      summary={process === undefined
+        ? <EntitySummary
+          eyebrow="PROCESS STATE"
+          title="No process configured"
+          items={[
+            { label: 'Read state', value: configKnown ? 'Normal empty config' : 'Unread' },
+            { label: 'Networks', value: String(networkRows.length) },
+            { label: 'Redistributions', value: String(redistributionRows.length) },
+          ]}
+          note="Create the first process below. Every process-dependent action stays disabled until a process read answers."
+        />
+        : <EntitySummary
+          eyebrow="SELECTED PROCESS"
+          title={`router ospf ${process.processId}`}
+          items={[
+            { label: 'VRF', value: process.vrf },
+            { label: 'Router ID', value: process.routerId },
+            { label: 'Shutdown', value: process.shutdown },
+            { label: 'Networks', value: String(networkRows.length) },
+            { label: 'Redistributions', value: String(redistributionRows.length) },
+            { label: 'Device instances', value: deviceRows === undefined ? 'Unread' : String(deviceRows.length) },
+          ]}
+          note="Configured values are parsed from running-config. Device instances and adjacency counts remain separate soft-read answers."
+        />}
+    >
+      <div className="entity-editor-action" aria-labelledby="ospf-create-title">
     {/* Create process */}
-    <section className="panel" aria-labelledby="ospf-create-title">
       <div className="panel-heading">
         <div><p className="eyebrow">WRITE (STAGES ONLY)</p><h3 id="ospf-create-title">Create a process</h3></div>
       </div>
@@ -272,10 +302,10 @@ export function OspfManagerView(props: OspfManagerViewProps): ReactElement {
           <button className="primary-button" type="submit" disabled={formsDisabled}>Stage process create</button>
         </div>
       </form>
-    </section>
+      </div>
 
     {/* Delete process — destructive, hard confirm */}
-    <section className="panel" aria-labelledby="ospf-delete-title">
+      <div className="entity-editor-action" aria-labelledby="ospf-delete-title">
       <div className="panel-heading">
         <div><p className="eyebrow">WRITE (STAGES ONLY, DESTRUCTIVE)</p><h3 id="ospf-delete-title">Delete the process</h3></div>
       </div>
@@ -288,10 +318,10 @@ export function OspfManagerView(props: OspfManagerViewProps): ReactElement {
           <button className="primary-button" type="submit" disabled={formsDisabled || !deleteDraftEnabled}>Stage process delete</button>
         </div>
       </form>
-    </section>
+      </div>
 
     {/* Router-id */}
-    <section className="panel" aria-labelledby="ospf-routerid-title">
+      <div className="entity-editor-action" aria-labelledby="ospf-routerid-title">
       <div className="panel-heading">
         <div><p className="eyebrow">WRITE (STAGES ONLY)</p><h3 id="ospf-routerid-title">Set or clear the router-id</h3></div>
       </div>
@@ -316,10 +346,10 @@ export function OspfManagerView(props: OspfManagerViewProps): ReactElement {
           <button className="primary-button" type="submit" disabled={formsDisabled || noProcess}>Stage router-id change</button>
         </div>
       </form>
-    </section>
+      </div>
 
     {/* Networks — add / remove */}
-    <section className="panel" aria-labelledby="ospf-network-title">
+      <div className="entity-editor-action" aria-labelledby="ospf-network-title">
       <div className="panel-heading">
         <div><p className="eyebrow">WRITE (STAGES ONLY)</p><h3 id="ospf-network-title">Add or remove a network statement</h3></div>
       </div>
@@ -362,10 +392,10 @@ export function OspfManagerView(props: OspfManagerViewProps): ReactElement {
           <button className="primary-button" type="submit" disabled={formsDisabled || noProcess || networkDraft.mode === ''}>Stage network change</button>
         </div>
       </form>
-    </section>
+      </div>
 
     {/* Redistributions — add / remove */}
-    <section className="panel" aria-labelledby="ospf-redist-title">
+      <div className="entity-editor-action" aria-labelledby="ospf-redist-title">
       <div className="panel-heading">
         <div><p className="eyebrow">WRITE (STAGES ONLY)</p><h3 id="ospf-redist-title">Add or remove a redistribution</h3></div>
       </div>
@@ -407,10 +437,10 @@ export function OspfManagerView(props: OspfManagerViewProps): ReactElement {
           <button className="primary-button" type="submit" disabled={formsDisabled || noProcess || redistributionDraft.mode === ''}>Stage redistribution change</button>
         </div>
       </form>
-    </section>
+      </div>
 
     {/* Shutdown state */}
-    <section className="panel" aria-labelledby="ospf-shutdown-title">
+      <div className="entity-editor-action" aria-labelledby="ospf-shutdown-title">
       <div className="panel-heading">
         <div><p className="eyebrow">WRITE (STAGES ONLY)</p><h3 id="ospf-shutdown-title">Move the shutdown state</h3></div>
       </div>
@@ -431,7 +461,8 @@ export function OspfManagerView(props: OspfManagerViewProps): ReactElement {
           <button className="primary-button" type="submit" disabled={formsDisabled || noProcess}>Stage shutdown change</button>
         </div>
       </form>
-    </section>
+      </div>
+    </EntityEditor>
 
     {/* Staged review panel — the standing pattern; commit/abort live in Transaction Center only */}
     {notice !== '' && <p className="notice notice-success operation-result" role="status">{notice}</p>}

@@ -80,6 +80,7 @@ import { ConnectionHeader } from '../../components/ui/ConnectionHeader'
 import { DataTable } from '../../components/ui/DataTable'
 import type { DataTableColumn } from '../../components/ui/DataTable'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { EntityEditor, EntitySummary } from '../../components/ui/EntityEditor'
 import { ResourceForm } from '../../components/ui/ResourceForm'
 import { StatePill } from '../../components/ui/StatePill'
 import { softErrorText, softRead, softValue, useDeviceRead } from '../../shared/use-device-read'
@@ -419,8 +420,32 @@ function VlanManagementWorkspace({ node, proxyConfigured = true }: VlanManagemen
           {!trunkAvailable && <p className="notice notice-warning" role="status">Trunk-group controls are disabled while the verdict is {trunkLabel}. An inconclusive probe is never treated as support.</p>}
         </section>
 
-        <section className="panel" aria-labelledby="resource-form-title">
-          <div className="panel-heading"><div><p className="eyebrow">RESOURCE FORM</p><h3 id="resource-form-title">Edit VLAN properties (generic form)</h3></div><span className="panel-index">03</span></div>
+        <EntityEditor
+          eyebrow="RESOURCE FORM"
+          title="Edit VLAN properties"
+          index="03"
+          selector={<>
+            <label htmlFor="vlan-resource-select">Resource form VLAN</label>
+            <select id="vlan-resource-select" value={selectedId} onChange={(event) => setVlanChoice(event.target.value)} disabled={rows.length === 0}>
+              {rows.map((row) => <option key={row.id} value={String(row.id)}>{String(row.id)}{row.name === undefined ? '' : ` · ${row.name}`}</option>)}
+            </select>
+          </>}
+          summary={selectedRow === undefined
+            ? <EmptyState heading="No VLAN is selected." hint="A successful VLAN read is required before the property form can render." />
+            : <EntitySummary
+              eyebrow="SELECTED VLAN"
+              title={`VLAN ${String(selectedRow.id)}`}
+              items={[
+                { label: 'Name', value: selectedRow.name ?? 'None' },
+                { label: 'State', value: selectedRow.state ?? 'Not reported' },
+                { label: 'Trunk groups', value: selectedRow.trunkGroups.length === 0 ? 'None' : selectedRow.trunkGroups.join(', ') },
+                { label: 'References', value: String(selectedRow.referencedBy.length) },
+                { label: 'eAPI serving path', value: selectedRow.managementVlan ? 'Yes' : 'Not identified' },
+                { label: 'Writable', value: selectedRow.unwritable ? 'No' : 'Yes' },
+              ]}
+              note="The resource form stages only fields you explicitly change. Screen-specific delete and trunk-group actions remain below."
+            />}
+        >
           <p className="field-note">The #203 proof-of-concept: the client's <code>vlan</code> descriptor rendered generically — every changed property stages as ONE transaction entry through the #202 bridge, with the client's own guards refusing as the operator types. The action form below keeps the screen-specific workflows (delete, trunk groups) this descriptor does not cover.</p>
           {/* The reference/management warnings live in the action form below (the screen's pinned copy);
               the generic form only carries them into the staged entry's `risks`. */}
@@ -435,7 +460,7 @@ function VlanManagementWorkspace({ node, proxyConfigured = true }: VlanManagemen
             onSubmit={(formState) => void stageResourceForm(formState)}
           />}
           {selectedRow?.unwritable && <p className="notice notice-warning" role="status">This VLAN id is one the client can read but not write (DR-059), so the generic form refuses it rather than re-forming an id the device wrote strangely.</p>}
-        </section>
+        </EntityEditor>
 
         <section className="panel" aria-labelledby="write-title">
           <div className="panel-heading"><div><p className="eyebrow">STAGED CHANGE</p><h3 id="write-title">Change a VLAN</h3></div><span className="panel-index">04</span></div>
